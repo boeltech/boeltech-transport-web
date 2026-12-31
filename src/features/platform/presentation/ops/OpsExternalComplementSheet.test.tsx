@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@shared/api/interceptors/error-handler";
-import { CAPTURED, complementOf, FOLIO_UUID, LATE, SPEI_KEY } from "./externalComplement.fixtures";
+import { CAPTURED, complementOf, FOLIO_UUID, LATE, SPEI_KEY, voidedFolio } from "./externalComplement.fixtures";
 import { OpsExternalComplementSheet } from "./OpsExternalComplementSheet";
 
 const net = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), toast: vi.fn() }));
@@ -44,6 +44,61 @@ async function fillCapture(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Dónde están el XML y el PDF"), "Carpeta diciembre");
   await user.click(screen.getByRole("checkbox"));
 }
+
+describe("Hoja del complemento hecho por fuera, con el del sistema cancelado", () => {
+  const ONE = "E5E5E5E5-5555-4555-8555-000000000005";
+  const TWO = "E5E5E5E5-5555-4555-8555-000000000006";
+  const OLDER = "AAAAAAAA-1111-4111-8111-000000000001";
+  const cancelled = (...uuids: string[]) => uuids.map((uuid, i) => ({ cfdi_id: `k-${i}`, uuid }));
+  const K13H = (uuid: string) =>
+    `El complemento que el sistema emitió para ese pago, ${uuid}, está cancelado. Revisa en el SAT si ya se hizo otro a mano. Si no, el nuevo debe indicar que sustituye a ese (relación 04): pasa este folio a quien lo hará.`;
+  const REPLACES = (uuid: string) =>
+    `El nuevo complemento sustituye al anterior, ${uuid} (relación 04). Después se cancela el anterior, si no se ha cancelado (motivo 01).`;
+  const S9 = `El complemento del sistema, ${ONE}, ya está cancelado. Revisa en el SAT si ya se hizo otro a mano con todas las facturas. Si no, el nuevo debe sustituir a los dos anteriores, con relación 04 a cada folio: el del sistema y el hecho a mano que se quitó, ${FOLIO_UUID}. Pasa los dos folios a quien lo hará. Si el hecho a mano que se quitó sigue vigente, se cancela después, con motivo 01 y el folio del nuevo.`;
+  const S10 = `El complemento del sistema, ${ONE}, ya está cancelado. Busca el folio correcto del hecho a mano y revisa su XML. Si incluye todas las facturas, captura ese folio y no hagas otro. Si le falta alguna, no lo captures ni lo canceles: avisa a soporte técnico para que lo revise un contador.`;
+  const NOTICES = /sustituye al anterior|El complemento que el sistema|El complemento del sistema/g;
+  const copiedWith = async (over: Record<string, unknown>) => {
+    const { user, sheet, writeText } = await setup(over);
+    await user.click(button("Copiar datos"));
+    return { sheet, copied: writeText.mock.calls.at(-1)![0].split("\n\n") };
+  };
+  const invalid = voidedFolio("f-1", FOLIO_UUID, "complement_invalid");
+  const mistyped = voidedFolio("f-1", FOLIO_UUID, "capture_error");
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([[[ONE]], [[ONE, TWO]]])("nunca hubo folio: K13h por cada uno, y se copia a cuál sustituye (%j)", async (uuids) => {
+    const { sheet, copied } = await copiedWith({ cancelled_complements: cancelled(...uuids) });
+    expect(sheet).toHaveTextContent("Laura Ortiz hace a mano un solo complemento con estas 2 facturas");
+    for (const uuid of uuids) expect(screen.getByText(K13H(uuid))).toBeInTheDocument();
+    expect(sheet.textContent!.match(NOTICES)).toHaveLength(uuids.length);
+    expect(copied.slice(0, uuids.length)).toEqual(uuids.map(REPLACES));
+    expect(copied[uuids.length]).toMatch(/^Monto del complemento: /);
+  });
+
+  it.each([
+    ["está mal", [invalid], FOLIO_UUID, S9],
+    ["mal capturado", [mistyped], null, S10],
+    ["mal capturado, y antes otro que estaba mal", [mistyped, voidedFolio("f-0", OLDER, "complement_invalid")], OLDER, S10],
+  ])("se quitó el folio (%s): un solo aviso, y se copia el mismo", async (_name, folios, replaces_uuid, text) => {
+    const { sheet, copied } = await copiedWith({ cancelled_complements: cancelled(ONE), folios, replaces_uuid });
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(sheet.textContent!.match(NOTICES)).toHaveLength(1);
+    expect(copied[0]).toBe(text);
+    expect(copied.join("\n").match(NOTICES)).toHaveLength(1);
+  });
+
+  it.each([
+    ["lista vacía", { cancelled_complements: [] }],
+    ["API anterior", {}],
+  ])("%s: solo el renglón de siempre, igual en lo copiado", async (_name, over) => {
+    const { sheet, copied } = await copiedWith({ ...over, folios: [invalid], replaces_uuid: FOLIO_UUID });
+    expect(sheet).toHaveTextContent(REPLACES(FOLIO_UUID));
+    expect(sheet.textContent!.match(NOTICES)).toHaveLength(1);
+    expect(copied[0]).toBe(REPLACES(FOLIO_UUID));
+  });
+});
 
 describe("Hoja del complemento hecho por fuera", () => {
   beforeEach(() => {

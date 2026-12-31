@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlatformSaasCfdiCloseExternalInput } from "../domain/externalClose";
 import { mapAccountCfdiSummary, platformSaasCfdiApi } from "./platformSaasCfdiApi";
 
 const { post, get, put } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), put: vi.fn() }));
@@ -53,25 +54,396 @@ describe("platformSaasCfdiApi · cancelación", () => {
     expect(cfdis.map((c) => c.canCloseExternal)).toEqual([true, false, false]);
     expect(cfdis.map((c) => c.externalInvoice)).toEqual([
       null,
-      { uuid: "3F2504E0", reason: "RFC equivocado", closedAt: "2026-12-25T18:00:00Z" },
+      // Cierre anterior, o con un API anterior: lo nuevo llega `null`.
+      {
+        uuid: "3F2504E0",
+        reason: "RFC equivocado",
+        closedAt: "2026-12-25T18:00:00Z",
+        paymentMethod: null,
+        responsibleName: null,
+        ppdAfterPaymentCase: null,
+        replacedPueUuid: null,
+        closedByName: null,
+      },
       null,
     ]);
     expect(cfdis[1]?.statusView).toBe("invoiced_externally");
+    expect(cfdis[1]?.externalComplement).toBeNull();
+    expect(cfdis[1]?.cancelledComplementUuids).toEqual([]);
+  });
+
+  const COMPLEMENT = {
+    id: "x-1",
+    status: "pending",
+    invoice_count: 1,
+    responsible_name: "Julia Campos",
+    responsible_assumed: false,
+    deadline: "2026-12-05",
+    days_left: 17,
+    current_folio: null,
+    coexists_with: null,
+  };
+  const MAPPED_COMPLEMENT = {
+    id: "x-1",
+    status: "pending",
+    invoiceCount: 1,
+    responsibleName: "Julia Campos",
+    responsibleAssumed: false,
+    deadline: "2026-12-05",
+    daysLeft: 17,
+    currentFolio: null,
+    coexistsWith: null,
+  };
+
+  it("factura cerrada: mapea sus datos, el complemento a mano y los cancelados", async () => {
+    get.mockResolvedValue({
+      data: {
+        cfdis: [
+          {
+            id: "a",
+            external_invoice: {
+              uuid: "3F2504E0",
+              reason: "RFC equivocado",
+              closed_at: "2026-12-25T18:00:00Z",
+              payment_method: "PPD",
+              responsible_name: "Julia Campos",
+              ppd_after_payment_case: "replaces_unpaid_pue",
+              replaced_pue_uuid: "C3C3",
+              payment_form: "99",
+              issued_on: "2026-11-12",
+              receiver_rfc: "TEC000000XX1",
+              issuer_rfc: "EEM000000XX2",
+              files_ref: "Facturas 2026",
+              closed_by_name: "Andrea Solís",
+            },
+            external_complement: { ...COMPLEMENT, current_folio: { uuid: "F6F6", issued_on: "2026-12-01" }, coexists_with: {
+                cfdi_id: "k-2",
+                uuid: "D1D1",
+                status: "stamped",
+                amount_cents: 719200,
+                covered_folios: ["TLXC-2611-0018"],
+                covered_invoices: [{ charge_folio: "TLXC-2611-0018", uuid: null, paid_cents: 719200 }],
+                credit_paid_cents: 1438400,
+              },
+            },
+            cancelled_complements: [{ cfdi_id: "k-1", uuid: "E5E5" }],
+          },
+        ],
+      },
+    });
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis[0]).toMatchObject({
+      externalInvoice: {
+        paymentMethod: "PPD",
+        responsibleName: "Julia Campos",
+        ppdAfterPaymentCase: "replaces_unpaid_pue",
+        replacedPueUuid: "C3C3",
+        closedByName: "Andrea Solís",
+      },
+      externalComplement: {
+        ...MAPPED_COMPLEMENT,
+        currentFolio: { uuid: "F6F6", issuedOn: "2026-12-01" },
+        coexistsWith: {
+          uuid: "D1D1",
+          status: "stamped",
+          amountCents: 719200,
+          coveredFolios: ["TLXC-2611-0018"],
+          coveredInvoices: [{ chargeFolio: "TLXC-2611-0018", uuid: null, paidCents: 719200 }],
+          creditPaidCents: 1438400,
+        },
+      },
+      cancelledComplementUuids: ["E5E5"],
+    });
+  });
+
+  const PREVIEW = {
+    charge: { id: "c", folio: "TLXC-1", status: "paid", amount_cents: 719200, amount_due_cents: 0, paid_on: "2026-11-05", payment_form: "03" },
+    deadline: "2026-12-05",
+    days_left: 0,
+    original_issuer_rfc: "EEM000000XX2",
+    original_issued_on: "2026-10-30",
+    account_rfc: "TEC000000XX1",
+    deposit_groups: [
+      {
+        receiver_rfc: "TEC000000XX1",
+        other_credit_folios: ["TLXC-3"],
+        other_credit_latest_issued_on: "2026-11-03",
+        credit_paid_cents: 1438400,
+        ours: {
+          cfdi_id: "k-1",
+          state: "stamped",
+          uuid: "E5E5",
+          amount_cents: 719200,
+          covered_folios: ["TLXC-3"],
+          can_coexist: false,
+        },
+        external: {
+          id: "x-1",
+          version: 2,
+          responsible_name: null,
+          responsible_assumed: true,
+          deadline: "2026-12-05",
+          days_left: null,
+          folio: { uuid: "F6F6", issued_on: "2026-11-20" },
+        },
+      },
+      {
+        receiver_rfc: "XEX000000XX9",
+        other_credit_folios: [],
+        other_credit_latest_issued_on: null,
+        credit_paid_cents: 1,
+        ours: null,
+        external: null,
+      },
+    ],
+    possible_same_deposit: [{ charge_id: "c2", folio: "TLXC-2", paid_on: "2026-11-05", amount_cents: 719200 }],
+  };
+  const MAPPED_PREVIEW = {
+    charge: { status: "paid", amountCents: 719200, amountDueCents: 0, paidOn: "2026-11-05" },
+    deadline: "2026-12-05",
+    daysLeft: 0,
+    originalIssuerRfc: "EEM000000XX2",
+    originalIssuedOn: "2026-10-30",
+    accountRfc: "TEC000000XX1",
+    depositGroups: [
+      {
+        receiverRfc: "TEC000000XX1",
+        otherCreditFolios: ["TLXC-3"],
+        otherCreditLatestIssuedOn: "2026-11-03",
+        creditPaidCents: 1438400,
+        ours: {
+          cfdiId: "k-1",
+          state: "stamped",
+          uuid: "E5E5",
+          amountCents: 719200,
+          coveredFolios: ["TLXC-3"],
+          canCoexist: false,
+        },
+        external: { responsibleName: null, responsibleAssumed: true, folioUuid: "F6F6" },
+      },
+      {
+        receiverRfc: "XEX000000XX9",
+        otherCreditFolios: [],
+        otherCreditLatestIssuedOn: null,
+        creditPaidCents: 1,
+        ours: null,
+        external: null,
+      },
+    ],
+    possibleSameDepositFolios: ["TLXC-2"],
+  };
+
+  it("lectura de la hoja de cierre; sin el dato de la transferencia queda sin definir", async () => {
+    get.mockResolvedValue({ data: PREVIEW });
+    await expect(platformSaasCfdiApi.getExternalClose("c-1")).resolves.toEqual(MAPPED_PREVIEW);
+    expect(get).toHaveBeenCalledWith("/platform/saas-cfdis/c-1/close-external", {
+      authScope: "platform",
+    });
+  });
+
+  it("grupo para cualquier RFC y complemento que impide cerrar", async () => {
+    const [group] = PREVIEW.deposit_groups;
+    get.mockResolvedValue({
+      data: {
+        ...PREVIEW,
+        deposit_groups: [{ ...group, receiver_rfc: null, ours: { ...group!.ours!, blocks_close: true } }],
+      },
+    });
+    const { depositGroups } = await platformSaasCfdiApi.getExternalClose("c-1");
+    expect(depositGroups[0]).toMatchObject({ receiverRfc: null, ours: { blocksClose: true } });
   });
 
   it.each([
-    [2, 2],
-    [undefined, 0],
-  ])("closeExternal manda folio y motivo; notas descartadas %s", async (credit_notes_discarded, expected) => {
-    post.mockResolvedValue({ data: { id: "c-1", credit_notes_discarded }, message: "ok" });
-    await expect(
-      platformSaasCfdiApi.closeExternal("c-1", { externalUuid: "3F2504E0", reason: "RFC equivocado" }),
-    ).resolves.toEqual({ creditNotesDiscarded: expected });
+    [null, null],
+    [
+      { id: "n-1", version: 2, status: "in_review", paid_on: "2026-11-30", amount_cents: 719200, payment_form: "03" },
+      { id: "n-1", version: 2, status: "in_review", paidOn: "2026-11-30", amountCents: 719200, paymentForm: "03" },
+    ],
+  ])("transferencia avisada: %o", async (raw, transferNotice) => {
+    get.mockResolvedValue({ data: { ...PREVIEW, transfer_notice: raw } });
+    await expect(platformSaasCfdiApi.getExternalClose("c-1")).resolves.toEqual({
+      ...MAPPED_PREVIEW,
+      transferNotice,
+    });
+  });
+
+  it("comprueba en el SAT el complemento de la consola", async () => {
+    post.mockResolvedValue({
+      data: { ...PREVIEW, sat_check: { result: "valid", cfdi_id: "k-1", uuid: "E5E5" } },
+    });
+    await expect(platformSaasCfdiApi.checkExternalClose("c-1", "TEC000000XX1")).resolves.toEqual({
+      preview: MAPPED_PREVIEW,
+      result: "valid",
+      uuid: "E5E5",
+    });
     expect(post).toHaveBeenCalledWith(
-      "/platform/saas-cfdis/c-1/close-external",
-      { external_uuid: "3F2504E0", reason: "RFC equivocado" },
+      "/platform/saas-cfdis/c-1/close-external/check-sat",
+      { receiver_rfc: "TEC000000XX1" },
       { authScope: "platform" },
     );
+  });
+
+  const CLOSE = {
+    externalUuid: "3F2504E0",
+    reason: "RFC equivocado",
+    issuedOn: "2026-11-12",
+    confirmedIssuerRfc: "EEM000000XX2",
+    filesRef: "Facturas 2026",
+  };
+  const CLOSE_BODY = {
+    external_uuid: "3F2504E0",
+    reason: "RFC equivocado",
+    issued_on: "2026-11-12",
+    confirmed_issuer_rfc: "EEM000000XX2",
+    sat_valid_confirmed: true,
+    files_ref: "Facturas 2026",
+  };
+  const PPD = {
+    ...CLOSE,
+    paymentMethod: "PPD",
+    receiverRfc: "TEC000000XX1",
+    responsibleName: null,
+  } as const;
+  const PPD_BODY = {
+    ...CLOSE_BODY,
+    payment_method: "PPD",
+    receiver_rfc: "TEC000000XX1",
+    responsible_name: null,
+  };
+
+  // Lo que no aplica al método no viaja.
+  it.each([
+    [
+      "de contado",
+      { ...CLOSE, paymentMethod: "PUE", paymentForm: "03" } as const,
+      { ...CLOSE_BODY, payment_method: "PUE", payment_form: "03" },
+    ],
+    ["a crédito", { ...PPD, ppdAfterPayment: null }, { ...PPD_BODY, ppd_after_payment: null }],
+    [
+      "a crédito, sustituye a una de contado",
+      {
+        ...PPD,
+        ppdAfterPayment: {
+          case: "replaces_unpaid_pue",
+          replacedPueUuid: "C3C3",
+          replacedPueIssuedOn: "2026-10-29",
+        },
+      } as const,
+      {
+        ...PPD_BODY,
+        ppd_after_payment: {
+          case: "replaces_unpaid_pue",
+          replaced_pue_uuid: "C3C3",
+          replaced_pue_issued_on: "2026-10-29",
+          pue_cancel_receipt_confirmed: true,
+        },
+      },
+    ],
+    [
+      "a crédito, otro caso",
+      { ...PPD, ppdAfterPayment: { case: "other" } } as const,
+      { ...PPD_BODY, ppd_after_payment: { case: "other", conserve_confirmed: true } },
+    ],
+    [
+      "a crédito, emitida antes del pago",
+      { ...PPD, ppdAfterPayment: { case: "issued_before_payment" } } as const,
+      { ...PPD_BODY, ppd_after_payment: { case: "issued_before_payment" } },
+    ],
+    [
+      "con la transferencia que se vio",
+      {
+        ...PPD,
+        ppdAfterPayment: null,
+        transferNotice: { id: "n-1", version: 2, status: "in_review" },
+      } as const,
+      {
+        ...PPD_BODY,
+        ppd_after_payment: null,
+        transfer_notice: { id: "n-1", version: 2, status: "in_review" },
+      },
+    ],
+    [
+      "sin transferencia",
+      { ...PPD, ppdAfterPayment: null, transferNotice: null },
+      { ...PPD_BODY, ppd_after_payment: null, transfer_notice: null },
+    ],
+    [
+      "el complemento todavía no se hace",
+      {
+        ...PPD,
+        ppdAfterPayment: null,
+        existingComplement: { answer: "not_done", oursCfdiId: "k-1" },
+      } as const,
+      {
+        ...PPD_BODY,
+        ppd_after_payment: null,
+        existing_complement: { answer: "not_done", ours_cfdi_id: "k-1" },
+      },
+    ],
+    ...[719200, undefined].map(
+      (amountCents): [string, PlatformSaasCfdiCloseExternalInput, object] =>
+        [
+          amountCents ? "el complemento ya se hizo, con monto" : "el complemento ya se hizo, sin monto",
+          {
+            ...PPD,
+            ppdAfterPayment: null,
+            existingComplement: {
+              answer: "done",
+              oursCfdiId: "k-1",
+              uuid: "F6F6",
+              issuedOn: "2026-11-13",
+              ...(amountCents ? { amountCents } : {}),
+              issuedByName: "Julia Campos",
+              filesLocation: "Carpeta",
+            },
+          },
+          {
+            ...PPD_BODY,
+            ppd_after_payment: null,
+            existing_complement: {
+              answer: "done",
+              ours_cfdi_id: "k-1",
+              uuid: "F6F6",
+              issued_on: "2026-11-13",
+              ...(amountCents ? { amount_cents: amountCents } : {}),
+              issued_by_name: "Julia Campos",
+              files_location: "Carpeta",
+              confirmed: true,
+            },
+          },
+        ],
+    ),
+  ])("closeExternal %s", async (_name, input, body) => {
+    post.mockResolvedValue({ data: { id: "c-1" }, message: "ok" });
+    await expect(platformSaasCfdiApi.closeExternal("c-1", input)).resolves.toEqual({
+      creditNotesDiscarded: 0,
+      externalComplement: null,
+      cancelledComplementUuids: [],
+    });
+    expect(post).toHaveBeenCalledWith("/platform/saas-cfdis/c-1/close-external", body, {
+      authScope: "platform",
+    });
+  });
+
+  it("closeExternal: notas descartadas, complemento a mano y cancelados", async () => {
+    post.mockResolvedValue({
+      data: {
+        id: "c-1",
+        status: "invoiced_externally",
+        status_view: "invoiced_externally",
+        external_invoice: null,
+        credit_notes_discarded: 2,
+        external_complement: COMPLEMENT,
+        cancelled_complements: [{ cfdi_id: "k-1", uuid: "E5E5" }],
+      },
+    });
+    await expect(
+      platformSaasCfdiApi.closeExternal("c-1", { ...PPD, ppdAfterPayment: null }),
+    ).resolves.toEqual({
+      creditNotesDiscarded: 2,
+      externalComplement: MAPPED_COMPLEMENT,
+      cancelledComplementUuids: ["E5E5"],
+    });
   });
 
   it("paid_before_invoice: solo true si el API lo dice", async () => {

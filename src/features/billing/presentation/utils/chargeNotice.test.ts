@@ -378,6 +378,137 @@ describe("resolveChargeNotice · cargos en revisión", () => {
     expect(result.grace).toBe("short");
   });
 
+  describe("alerta de un cargo no encontrado", () => {
+    const lost = { id: "n-1", status: "not_found" } as const;
+    const card = {
+      brand: "visa",
+      last4: "4242",
+      expMonth: 12,
+      expYear: 2026,
+      expired: false,
+    };
+    const retry = {
+      state: "retry",
+      nextAttemptAt: "2026-12-14T18:00:00.000Z",
+    } as const;
+    const READ =
+      "Si ya transferiste, corrige el aviso. Si no, pide a un administrador que pague.";
+    const resolve = (
+      collection: Partial<BillingCollection>,
+      over: Partial<Parameters<typeof resolveChargeNotice>[0]> = {},
+      transferNotice: BillingArrearsInvoice["transferNotice"] = lost,
+    ) =>
+      resolveChargeNotice({
+        arrears: arrears([
+          invoice({
+            transferNotice,
+            collection: { ...COLLECTION_NONE, card, ...collection },
+          }),
+        ]),
+        canUpdate: true,
+        ...over,
+      });
+
+    it.each([
+      [
+        "16a",
+        retry,
+        "Lo intentamos de nuevo el 14 dic. Si ya transferiste, corrige el aviso antes.",
+        "Lo intentamos de nuevo el 14 dic. Si ya transferiste, corrige el aviso antes.",
+      ],
+      [
+        "16b",
+        { state: "retry", attemptsExhausted: true } as const,
+        "Ya no lo intentaremos en automático. Si ya transferiste, corrige el aviso.",
+        READ,
+      ],
+      [
+        "16c",
+        { state: "new_card" } as const,
+        "No pudimos cobrar con tu Visa •••• 4242. Si ya transferiste, corrige el aviso antes de cambiar la tarjeta.",
+        READ,
+      ],
+      [
+        "16c vencida",
+        { state: "new_card", card: { ...card, expired: true } } as const,
+        "Tu Visa •••• 4242 ya venció. Si ya transferiste, corrige el aviso antes de cambiar la tarjeta.",
+        READ,
+      ],
+      [
+        "16d",
+        { state: "authentication" } as const,
+        "Todavía no se cobra nada. Si ya transferiste, corrige el aviso antes de confirmar.",
+        READ,
+      ],
+      [
+        "16f",
+        { state: "authentication", authenticationFailed: true } as const,
+        "No se hizo ningún cobro. Si ya transferiste, corrige el aviso antes de intentar de nuevo.",
+        READ,
+      ],
+    ])("%s, y para quien solo consulta", (_label, collection, body, read) => {
+      expect(resolve(collection).banner?.body).toBe(body);
+      expect(resolve(collection, { canUpdate: false }).banner?.body).toBe(read);
+    });
+
+    it("16e: no terminó la confirmación", () => {
+      expect(
+        resolve(
+          { state: "authentication" },
+          { overlay: { localAuth: { invoiceId: "inv-1", kind: "abandon" } } },
+        ).banner?.body,
+      ).toBe(
+        "No se hizo ningún cobro. Si ya transferiste, corrige el aviso antes de confirmar.",
+      );
+    });
+
+    it("solo la de otra tarjeta cambia de título, y su botón va con borde", () => {
+      const result = resolve({ state: "new_card", chargesOnCardUpdate: true });
+      expect(result.banner?.title).toBe("No se pudo cobrar la tarjeta.");
+      expect(result.rows[0]).toMatchObject({
+        action: "change_card",
+        primary: false,
+      });
+      expect(result.howYouPay.saveHint).toBeNull();
+      expect(resolve({ state: "authentication" }).banner?.title).toBe(
+        billingCopy.arrears.notice.s3Title,
+      );
+    });
+
+    it("mientras se confirma el pago, conserva su texto", () => {
+      expect(resolve({ state: "confirming" }).banner?.body).toBe(
+        billingCopy.arrears.notice.s4Body,
+      );
+    });
+
+    it("sin aviso, todo queda como hoy", () => {
+      expect(resolve(retry, {}, null).banner?.body).toBe(
+        billingCopy.arrears.notice.s1Body("14 dic"),
+      );
+      const other = resolve({ state: "new_card" }, {}, null);
+      expect(other.banner).toMatchObject({
+        title: billingCopy.arrears.notice.s2Title,
+        body: billingCopy.arrears.notice.s2Body("Visa •••• 4242"),
+      });
+      expect(other.rows[0]?.primary).toBe(true);
+      expect(other.howYouPay.saveHint).toBe(
+        billingCopy.paymentMethods.chargeOnSavePayNow,
+      );
+    });
+
+    it("si la alerta habla de otro cargo, conserva su texto", () => {
+      const { banner } = resolveChargeNotice({
+        arrears: arrears([
+          invoice({ id: "lost", periodKey: "2026-10", transferNotice: lost }),
+          invoice({ collection: { ...COLLECTION_NONE, ...retry } }),
+        ]),
+        canUpdate: true,
+      });
+      expect(banner?.invoiceId).toBe("inv-1");
+      expect(banner?.body).toBe(billingCopy.arrears.notice.s1Body("14 dic"));
+    });
+  });
+
   it("not_found: el botón vuelve", () => {
     const result = resolveChargeNotice({
       arrears: arrears([

@@ -16,8 +16,12 @@ import type {
   BillingSubscription,
   BillingUsage,
   BillingBankTransfer,
+  BillingTransferNotice,
   BillingTransferNotices,
   SaasInvoicePayResult,
+  TransferNoticeCorrectionInput,
+  TransferNoticeInput,
+  TransferNoticeWithdrawInput,
   SaasPaymentSyncResult,
 } from "../domain/entities";
 import type {
@@ -34,6 +38,7 @@ import {
   mapBillingSubscription,
   mapBillingUsage,
   mapBillingBankTransfer,
+  mapBillingTransferNotice,
   mapBillingTransferNotices,
   mapPendingStamp,
   mapPendingStampConsultResult,
@@ -48,6 +53,7 @@ import {
   type ApiBillingSubscription,
   type ApiBillingUsage,
   type ApiBillingBankTransfer,
+  type ApiBillingTransferNotice,
   type ApiBillingTransferNotices,
   type ApiPendingStamp,
   type ApiPendingStampConsultResult,
@@ -57,6 +63,24 @@ import {
 
 const BASE = "/billing";
 const INVOICES = "/invoices";
+const TRANSFER_NOTICES = `${BASE}/transfer-notices`;
+
+/** Un comprobante de 10 MB tarda más que el límite normal con una red lenta. */
+const RECEIPT_TIMEOUT_MS = 120_000;
+const MULTIPART_UPLOAD = {
+  headers: { "Content-Type": "multipart/form-data" },
+  timeout: RECEIPT_TIMEOUT_MS,
+};
+
+function transferNoticeFormData(input: TransferNoticeInput): FormData {
+  const form = new FormData();
+  form.append("invoice_ids", JSON.stringify(input.invoiceIds));
+  form.append("paid_on", input.paidOn);
+  if (input.trackingKey) form.append("tracking_key", input.trackingKey);
+  form.append("idempotency_key", input.idempotencyKey);
+  if (input.receipt) form.append("receipt", input.receipt);
+  return form;
+}
 
 interface ApiBillingFiscalReceiver {
   legal_name: string | null;
@@ -137,8 +161,51 @@ export const billingApi = {
   getTransferNotices: async (): Promise<BillingTransferNotices> => {
     const response = await apiClient.get<
       ApiSingleResponse<ApiBillingTransferNotices>
-    >(`${BASE}/transfer-notices`);
+    >(TRANSFER_NOTICES);
     return mapBillingTransferNotices(response.data);
+  },
+
+  createTransferNotice: async (
+    input: TransferNoticeInput,
+  ): Promise<BillingTransferNotice | null> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<ApiBillingTransferNotice>
+    >(TRANSFER_NOTICES, transferNoticeFormData(input), MULTIPART_UPLOAD);
+    return mapBillingTransferNotice(response.data);
+  },
+
+  correctTransferNotice: async (
+    input: TransferNoticeCorrectionInput,
+  ): Promise<BillingTransferNotice | null> => {
+    const form = transferNoticeFormData(input);
+    form.append("expected_version", String(input.expectedVersion));
+    form.append("receipt_action", input.receiptAction);
+    const response = await apiClient.post<
+      ApiSingleResponse<ApiBillingTransferNotice>
+    >(
+      `${TRANSFER_NOTICES}/${encodeURIComponent(input.noticeId)}/corrections`,
+      form,
+      MULTIPART_UPLOAD,
+    );
+    return mapBillingTransferNotice(response.data);
+  },
+
+  withdrawTransferNotice: async (
+    input: TransferNoticeWithdrawInput,
+  ): Promise<void> => {
+    await apiClient.post(
+      `${TRANSFER_NOTICES}/${encodeURIComponent(input.noticeId)}/withdraw`,
+      { expectedVersion: input.expectedVersion },
+    );
+  },
+
+  /** La API lo manda como adjunto, con su propio nombre. */
+  downloadTransferReceipt: async (noticeId: string): Promise<void> => {
+    await apiClient.downloadFile(
+      `${TRANSFER_NOTICES}/${encodeURIComponent(noticeId)}/receipt`,
+      "comprobante",
+      { timeout: RECEIPT_TIMEOUT_MS },
+    );
   },
 
   listPaymentMethods: async (): Promise<BillingPaymentMethod[]> => {

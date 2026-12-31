@@ -1046,6 +1046,7 @@ describe.each(["UTC", "America/Mexico_City"])("Cobranza · CSV con el día de CD
           deadline: "2027-01-05",
           daysLeft: null,
           currentFolio: null,
+          coexistsWith: null,
         },
       }),
     ]);

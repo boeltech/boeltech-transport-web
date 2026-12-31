@@ -11,10 +11,17 @@ import { useToast } from "@shared/hooks";
 import { useMediaQuery } from "@shared/hooks/useMediaQuery";
 import {
   useCaptureExternalFolio,
+  useCheckExternalComplementSat,
   useExternalComplement,
   useVoidExternalFolio,
 } from "../../application/hooks/usePlatformExternalComplements";
-import type { ExternalComplementDetail, ExternalFolioVoidCause } from "../../domain/externalComplements";
+import type {
+  CoexistingComplement,
+  CoexistingSatStatus,
+  ExternalComplementDetail,
+  ExternalFolioVoidCause,
+} from "../../domain/externalComplements";
+import { closeExternalCopy } from "../copy/closeExternalCopy";
 import {
   captureExternalFolioSchema,
   voidExternalFolioSchema,
@@ -22,7 +29,15 @@ import {
   type VoidExternalFolioFormData,
   type VoidExternalFolioInput,
 } from "../validation";
-import { complementDataOf, complementDataText, paidOnDay } from "./externalComplementForm";
+import { joinFolios, SUM_MISMATCH } from "./externalCloseErrors";
+import { complementTerm, confirmedResponsible } from "./externalCloseNotes";
+import {
+  cancelledComplementNotices,
+  complementDataOf,
+  complementDataText,
+  complementReviewOf,
+  paidOnDay,
+} from "./externalComplementForm";
 import { formatCollectionsCents, formatDeadlineDay } from "./opsCollectionsCopy";
 import { hasResponsible, opsExternalComplementCopy as copy } from "./opsExternalComplementCopy";
 import { OpsDataRows, OpsExternalComplementData } from "./OpsExternalComplementData";
@@ -31,7 +46,7 @@ import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { formatTodayTime } from "./opsTodayCopy";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import { OpsRiskSheetShell } from "./patterns/OpsRiskSheetShell";
-import { todayMexicoCity } from "./registerPaymentForm";
+import { parseAmountToCents, todayMexicoCity } from "./registerPaymentForm";
 import {
   OpsAlert,
   OpsBadge,
@@ -47,6 +62,15 @@ import { OpsProductChip } from "./ui/OpsProductChip";
 
 const FORM = "ops-external-folio-form";
 const field = (name: string) => `ops-external-folio-${name}`;
+const NOTICE = field("sat");
+const EMPTY_FOLIO: CaptureExternalFolioFormData = {
+  uuid: "",
+  issuedOn: "",
+  amount: "",
+  issuedByName: "",
+  filesLocation: "",
+  confirmed: false,
+};
 const EMPTY_VOID: VoidExternalFolioInput = { cause: null, reason: "" };
 const CAUSES: readonly ExternalFolioVoidCause[] = ["capture_error", "complement_invalid"];
 
@@ -56,6 +80,7 @@ const FOLIO_FIELD: Record<string, keyof CaptureExternalFolioFormData> = {
   issued_on: "issuedOn",
   issued_by_name: "issuedByName",
   files_location: "filesLocation",
+  amount_cents: "amount",
   confirmed: "confirmed",
 };
 
@@ -63,6 +88,25 @@ const errorField = (error: unknown): string => {
   const name = isApiError(error) ? error.details?.field : undefined;
   return typeof name === "string" ? name : "";
 };
+
+/** El del sistema sigue vigente en lo guardado: el hecho a mano no se rehace sin un contador. */
+const isActive = (ours: CoexistingComplement | null): boolean =>
+  ours !== null && ours.status !== "cancelled";
+
+/** El SAT cambió entre abrir la captura y guardar. */
+function changedInSat(error: unknown): CoexistingSatStatus | null {
+  if (!isApiError(error) || error.code !== "SAAS_CFDI_COEXISTING_COMPLEMENT_NOT_VALID") return null;
+  const status = error.details?.sat_status;
+  return status === "cancelled" || status === "in_process" ? status : "unconfirmed";
+}
+
+function sumMismatch(error: unknown): string | null {
+  if (!isApiError(error) || error.code !== "SAAS_CFDI_COMPLEMENTS_SUM_MISMATCH") return null;
+  const { sum_cents: sum, paid_cents: paid } = error.details ?? {};
+  return typeof sum === "number" && typeof paid === "number"
+    ? copy.coexists.sumMismatch(formatCollectionsCents(sum), formatCollectionsCents(paid))
+    : null;
+}
 
 export interface OpsExternalComplementSheetProps {
   /** null = cerrada. */
@@ -87,19 +131,31 @@ export function OpsExternalComplementSheet({ complementId, onClose, canMutate }:
 }
 
 function PendingText({ complement, canMutate }: { complement: ExternalComplementDetail; canMutate: boolean }) {
-  const { invoiceCount: n, responsibleName, deadline, replacesUuid, status, daysLeft } = complement;
+  const { invoiceCount: n, responsibleName, deadline, replacesUuid, status, daysLeft, coexistsWith: ours } = complement;
+  const active = isActive(ours);
+  const cancelledNotices = cancelledComplementNotices(complement);
   const text = copy.pending;
   const day = deadline ? <strong className="font-semibold">{formatDeadlineDay(deadline)}</strong> : null;
   return (
     <>
       {status === "overdue" && deadline ? (
         <OpsAlert tone="danger" title={copy.overdue.title(deadline)}>
-          {copy.overdue.body(paidOnDay(complement))}
+          {active ? null : copy.overdue.body(paidOnDay(complement))}
         </OpsAlert>
       ) : null}
       {status === "due_soon" ? <OpsAlert tone="warn" title={copy.dueSoon(daysLeft ?? 0)} /> : null}
-      <p className="m-0 text-[14.5px]">
-        {hasResponsible(complement) ? (
+      <p className="m-0 text-[14.5px] [overflow-wrap:anywhere]">
+        {ours && active ? (
+          closeExternalCopy.folioMissing(ours.uuid, complementTerm(deadline, daysLeft), canMutate, "del sistema")
+        ) : ours ? (
+          // Debe incluir todas las facturas de ese pago, no solo la hecha por fuera.
+          closeExternalCopy.pendingComplement(
+            confirmedResponsible(complement),
+            complementTerm(deadline, daysLeft),
+            responsibleName,
+            { issuer: "El sistema", closedBy: (name) => (name ? text.closedBy(name) : "") },
+          )
+        ) : hasResponsible(complement) ? (
           <>
             <strong className="font-semibold">{responsibleName}</strong>
             {text.named(n)}
@@ -113,15 +169,57 @@ function PendingText({ complement, canMutate }: { complement: ExternalComplement
           </>
         )}
       </p>
-      {replacesUuid ? (
+      {cancelledNotices.map((notice) => (
+        <p key={notice} className="m-0 text-[14.5px] [overflow-wrap:anywhere]">
+          {notice}
+        </p>
+      ))}
+      {replacesUuid && !ours && cancelledNotices.length === 0 ? (
         <p className="m-0 text-[14.5px] [overflow-wrap:anywhere]">
           {copy.replaces[0]}
           <span className="ops-font-mono text-[13.5px]">{replacesUuid}</span>
           {copy.replaces[1]}
         </p>
       ) : null}
-      <OpsExternalComplementData data={complementDataOf(complement)} />
+      {ours ? (
+        <OpsExternalComplementData data={complementReviewOf(complement)} testId="ops-external-complement-review" />
+      ) : (
+        <OpsExternalComplementData data={complementDataOf(complement)} />
+      )}
     </>
+  );
+}
+
+/** Cómo está el del sistema en el SAT, y si eso deja capturar el hecho a mano. */
+function SatNotice({
+  sat,
+  ours,
+  complement,
+}: {
+  sat: CoexistingSatStatus;
+  ours: CoexistingComplement;
+  complement: ExternalComplementDetail;
+}) {
+  const text = copy.coexists;
+  const term = complementTerm(complement.deadline, complement.daysLeft);
+  return (
+    <div id={NOTICE} tabIndex={-1} className="outline-none [overflow-wrap:anywhere]">
+      {sat === "valid" ? (
+        <OpsAlert tone="notice">
+          {text.valid.before}
+          <span className="ops-font-mono whitespace-nowrap">{ours.uuid}</span>
+          {text.valid.amount}
+          <span className="whitespace-nowrap">{formatCollectionsCents(ours.amountCents)}</span>
+          {text.valid.folios(joinFolios(ours.coveredFolios))}
+        </OpsAlert>
+      ) : sat === "cancelled" ? (
+        <OpsAlert tone="warn">{text.cancelled(ours.uuid, joinFolios(ours.coveredFolios))}</OpsAlert>
+      ) : sat === "in_process" ? (
+        <OpsAlert tone="danger">{text.inProcess(ours.uuid, term)}</OpsAlert>
+      ) : (
+        <OpsAlert tone="warn">{text.unconfirmed(ours.uuid, term)}</OpsAlert>
+      )}
+    </div>
   );
 }
 
@@ -164,6 +262,7 @@ function ComplementSheetSession({
   const complement = query.data;
   const capture = useCaptureExternalFolio();
   const remove = useVoidExternalFolio();
+  const checkSat = useCheckExternalComplementSat();
   const pending = capture.isPending || remove.isPending;
   const [view, setView] = useState<"data" | "capture" | "void">("data");
   const [apiError, setApiError] = useState<string | null>(null);
@@ -171,10 +270,16 @@ function ComplementSheetSession({
   const submitting = useRef(false);
 
   // La API ya consideró el pago y cada factura; sin ese dato, manda el día del pago.
+  const ours = complement?.coexistsWith ?? null;
+  // Lo que respondió el SAT al abrir la captura; null = todavía no responde.
+  const [checked, setChecked] = useState<CoexistingSatStatus | null>(null);
+  const satRun = useRef(0);
+  const sat = ours?.status === "cancelled" ? "cancelled" : checked;
+
   const issuedOnMin = complement ? (complement.issuedOnMin ?? paidOnDay(complement)) : null;
   const folioForm = useForm<CaptureExternalFolioFormData>({
-    resolver: zodResolver(captureExternalFolioSchema(issuedOnMin, todayMexicoCity())),
-    defaultValues: { uuid: "", issuedOn: "", issuedByName: "", filesLocation: "", confirmed: false },
+    resolver: zodResolver(captureExternalFolioSchema(issuedOnMin, todayMexicoCity(), ours !== null && sat === "valid")),
+    defaultValues: EMPTY_FOLIO,
   });
   const voidForm = useForm<VoidExternalFolioInput, unknown, VoidExternalFolioFormData>({
     resolver: zodResolver(voidExternalFolioSchema),
@@ -199,26 +304,46 @@ function ComplementSheetSession({
   }, [open, missingRoute, onClose]);
 
   const show = (next: typeof view, focus = "") => {
+    satRun.current += 1;
     setApiError(null);
     setView(next);
     focusAfterRender.current = focus;
+  };
+
+  /** El aviso manda: la casilla se marca después de leerlo. */
+  const showSat = (status: CoexistingSatStatus) => {
+    folioForm.resetField("confirmed", { defaultValue: false });
+    setChecked(status);
+    focusAfterRender.current = NOTICE;
+  };
+
+  const askSat = async () => {
+    satRun.current += 1;
+    const run = satRun.current;
+    setChecked(null);
+    focusAfterRender.current = "";
+    const status = await checkSat.mutateAsync(id).then(
+      (result) => result.sat,
+      () => "unconfirmed" as const,
+    );
+    // Se salió de la captura mientras tanto.
+    if (satRun.current === run) showSat(status);
   };
 
   const openCapture = (current: ExternalComplementDetail) => {
     // Lo escrito antes de «Volver» se conserva.
     if (!folioForm.formState.isDirty) {
       folioForm.reset({
-        uuid: "",
-        issuedOn: "",
+        ...EMPTY_FOLIO,
         issuedByName: hasResponsible(current) ? (current.responsibleName ?? "") : "",
-        filesLocation: "",
-        confirmed: false,
       });
     }
     show("capture", field("uuid"));
+    if (isActive(current.coexistsWith)) void askSat();
+    else if (current.coexistsWith) showSat("cancelled");
   };
 
-  const send = async (request: () => Promise<void>, onFieldError: (name: string, message: string) => boolean) => {
+  const send = async (request: () => Promise<void>, onFieldError: (name: string, message: string, failure: unknown) => boolean) => {
     if (submitting.current) return;
     submitting.current = true;
     setApiError(null);
@@ -226,7 +351,7 @@ function ComplementSheetSession({
       await request();
     } catch (failure) {
       const message = isUnconfirmedRequest(failure) ? copy.networkError : getErrorMessage(failure);
-      if (!onFieldError(errorField(failure), message)) {
+      if (!onFieldError(errorField(failure), message, failure)) {
         setApiError(message);
         focusAfterRender.current = "";
       }
@@ -245,12 +370,23 @@ function ComplementSheetSession({
           issuedOn: values.issuedOn,
           issuedByName: values.issuedByName,
           filesLocation: values.filesLocation,
+          ...(ours && sat === "valid" ? { amountCents: parseAmountToCents(values.amount)! } : {}),
         });
         toast({ ...copy.capture.success, variant: "success" });
         folioForm.reset();
         show("data");
       },
-      (name, message) => {
+      (name, message, failure) => {
+        const changed = changedInSat(failure);
+        if (ours && changed) {
+          showSat(changed);
+          return true;
+        }
+        const mismatch = sumMismatch(failure);
+        if (mismatch) {
+          folioForm.setError("amount", { type: SUM_MISMATCH, message: mismatch }, { shouldFocus: true });
+          return true;
+        }
         const target = FOLIO_FIELD[name];
         if (!target) return false;
         folioForm.setError(target, { message }, { shouldFocus: true });
@@ -269,7 +405,10 @@ function ComplementSheetSession({
           cause,
           reason,
         });
-        toast({ ...copy.void.causes[cause].success, variant: "success" });
+        toast({
+          ...(cause === "complement_invalid" && isActive(ours) ? copy.coexists.voided : copy.void.causes[cause].success),
+          variant: "success",
+        });
         voidForm.reset(EMPTY_VOID);
         if (cause === "capture_error") openCapture(detail);
         else show("data");
@@ -284,7 +423,7 @@ function ComplementSheetSession({
 
   const copyData = async () => {
     try {
-      await navigator.clipboard.writeText(complementDataText(complementDataOf(complement!), complement!.replacesUuid));
+      await navigator.clipboard.writeText(complementDataText(complement!));
       toast({ title: copy.copied, variant: "success" });
     } catch {
       toast({ ...copy.copyFailed, variant: "error" });
@@ -310,13 +449,27 @@ function ComplementSheetSession({
       <OpsEmptyState variant="loading" title={copy.loading} panel={false} />
     );
   } else if (view === "capture") {
+    const canCapture = !ours || sat === "valid" || sat === "cancelled";
     body = (
-      <CaptureFields
-        form={folioForm}
-        count={complement.invoiceCount}
-        issuedOnMin={issuedOnMin}
-        onSubmit={onCapture}
-      />
+      <>
+        {!ours ? null : sat ? (
+          <SatNotice sat={sat} ours={ours} complement={complement} />
+        ) : (
+          <p className="m-0 text-[13px] ops-text-muted">{copy.coexists.checking}</p>
+        )}
+        {ours && canCapture ? (
+          <OpsExternalComplementData data={complementReviewOf(complement)} testId="ops-external-complement-review" />
+        ) : null}
+        {canCapture ? (
+          <CaptureFields
+            form={folioForm}
+            count={complement.invoiceCount}
+            issuedOnMin={issuedOnMin}
+            coexists={ours && (sat === "valid" || sat === "cancelled") ? { ours, sat } : null}
+            onSubmit={onCapture}
+          />
+        ) : null}
+      </>
     );
   } else if (view === "void" && complement.currentFolio) {
     body = (
@@ -324,6 +477,7 @@ function ComplementSheetSession({
         form={voidForm}
         uuid={complement.currentFolio.uuid}
         deadline={complement.deadline}
+        coexists={isActive(ours)}
         onSubmit={onVoid}
       />
     );
@@ -339,9 +493,12 @@ function ComplementSheetSession({
   } else {
     body = <PendingText complement={complement} canMutate={canMutate} />;
     actions = [
-      <OpsButton key="copy" variant="outline" onClick={() => void copyData()}>
-        {copy.copyData}
-      </OpsButton>,
+      // Con esos datos se haría otro complemento incompleto.
+      ours ? null : (
+        <OpsButton key="copy" variant="outline" onClick={() => void copyData()}>
+          {copy.copyData}
+        </OpsButton>
+      ),
       canMutate ? (
         <OpsButton key="capture" onClick={() => openCapture(complement)}>
           {copy.capture.open}
@@ -355,9 +512,17 @@ function ComplementSheetSession({
       <OpsButton key="back" variant="ghost" onClick={() => show("data")} disabled={pending}>
         {copy.back}
       </OpsButton>,
-      <OpsButton key="submit" type="submit" form={FORM} loading={pending} disabled={pending}>
-        {view === "capture" ? copy.capture.submit : copy.void.submit}
-      </OpsButton>,
+      view === "capture" && ours && sat !== "valid" && sat !== "cancelled" ? (
+        sat ? (
+          <OpsButton key="retry" onClick={() => void askSat()}>
+            {copy.retry}
+          </OpsButton>
+        ) : null
+      ) : (
+        <OpsButton key="submit" type="submit" form={FORM} loading={pending} disabled={pending}>
+          {view === "capture" ? copy.capture.submit : copy.void.submit}
+        </OpsButton>
+      ),
     ];
   }
 
@@ -410,19 +575,26 @@ function CaptureFields({
   form,
   count,
   issuedOnMin,
+  coexists,
   onSubmit,
 }: {
   form: UseFormReturn<CaptureExternalFolioFormData>;
   count: number;
   issuedOnMin: string | null;
+  /** El del sistema para ese mismo pago. */
+  coexists: { ours: CoexistingComplement; sat: "valid" | "cancelled" } | null;
   onSubmit: () => void;
 }) {
   const text = copy.capture;
   const { errors } = form.formState;
+  const amount = form.watch("amount");
+  // La suma se dice al salir del campo, no con cada tecla.
+  const [finishedAmount, setFinishedAmount] = useState<string | null>(null);
+  const sumCents = coexists ? coexists.ours.amountCents + (parseAmountToCents(amount) ?? 0) : 0;
   const input = (
-    name: "uuid" | "issuedOn" | "issuedByName" | "filesLocation",
+    name: "uuid" | "issuedOn" | "amount" | "issuedByName" | "filesLocation",
     { label, hint }: { label: string; hint?: string },
-    props: { type?: string; className?: string; maxLength?: number; min?: string; max?: string } = {},
+    props: { type?: string; inputMode?: "decimal"; className?: string; maxLength?: number; min?: string; max?: string } = {},
   ) => {
     const id = field(name);
     const message = errors[name]?.message;
@@ -465,12 +637,41 @@ function CaptureFields({
         min: issuedOnMin ?? undefined,
         max: todayMexicoCity(),
       })}
+      {coexists?.sat === "valid" ? (
+        <>
+          <div onBlur={() => setFinishedAmount(amount)}>
+            {input(
+              "amount",
+              { label: closeExternalCopy.complementAmount, hint: closeExternalCopy.complementAmountHelp },
+              { inputMode: "decimal", className: "ops-font-mono" },
+            )}
+            <p
+              className="m-0 mt-1.5 text-[13px] empty:hidden"
+              aria-live="polite"
+              data-testid="ops-external-folio-sum"
+            >
+              {finishedAmount === amount && !errors.amount && sumCents === coexists.ours.creditPaidCents
+                ? copy.coexists.sumMatches(formatCollectionsCents(sumCents))
+                : null}
+            </p>
+          </div>
+          {errors.amount?.type === SUM_MISMATCH ? (
+            <OpsAlert tone="warn">{copy.coexists.sumMismatchGuide}</OpsAlert>
+          ) : null}
+        </>
+      ) : null}
       {input("issuedByName", text.issuedBy, { maxLength: 120 })}
       {input("filesLocation", text.files, { maxLength: 200 })}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 [&_.ops-check-field]:items-start! [&_.ops-checkbox]:mt-0.5!">
         <OpsCheckbox
           id={confirmId}
-          label={text.confirmed.label(count)}
+          label={
+            !coexists
+              ? text.confirmed.label(count)
+              : coexists.sat === "valid"
+                ? copy.coexists.confirmValid
+                : copy.coexists.confirmCancelled(joinFolios(coexists.ours.coveredFolios))
+          }
           {...form.register("confirmed")}
           aria-invalid={errors.confirmed ? true : undefined}
           aria-describedby={errors.confirmed ? `${confirmId}-error` : undefined}
@@ -485,11 +686,14 @@ function VoidFields({
   form,
   uuid,
   deadline,
+  coexists,
   onSubmit,
 }: {
   form: UseFormReturn<VoidExternalFolioInput, unknown, VoidExternalFolioFormData>;
   uuid: string;
   deadline: string | null;
+  /** El del sistema sigue vigente. */
+  coexists: boolean;
   onSubmit: () => void;
 }) {
   const text = copy.void;
@@ -525,7 +729,7 @@ function VoidFields({
             />
             {cause === value ? (
               <p id={`${field(value)}-help`} className="m-0 ml-[26px] text-[13px]">
-                {text.causes[value].help}
+                {value === "complement_invalid" && coexists ? copy.coexists.voidHelp : text.causes[value].help}
               </p>
             ) : null}
           </div>

@@ -1,6 +1,8 @@
 /**
  * CFDI de cobros SaaS — dominio cliente (F4 · SDD §7.1).
  */
+import type { ExternalPaymentMethod } from "./externalClose";
+import type { ChargeExternalComplement } from "./externalComplements";
 import type { SaasCfdiHoldReason, SaasCfdiReviewKind, SaasCfdiStatusView } from "@shared/saas-cfdi";
 
 export interface PlatformFiscalReceiver {
@@ -190,20 +192,27 @@ export interface PlatformSaasCfdiDetail {
   /** La factura que sustituye. */
   original: { series: string | null; folio: number | null; cancelled: boolean } | null;
   /** Factura hecha a mano con la que se cerró esta sin timbrar. */
-  externalInvoice: { uuid: string; reason: string; closedAt: string } | null;
+  externalInvoice: PlatformSaasCfdiExternalInvoice | null;
+  /** Complemento a mano del pago de esa factura; `null` si no hay o con un API anterior. */
+  externalComplement: ChargeExternalComplement | null;
+  /** Complementos de la consola para ese pago que ya están cancelados. */
+  cancelledComplementUuids: string[];
   attempts: PlatformSaasCfdiAttempt[];
   createdAt: string;
   updatedAt: string;
 }
 
-export interface PlatformSaasCfdiCloseExternalInput {
-  externalUuid: string;
+export interface PlatformSaasCfdiExternalInvoice {
+  uuid: string;
   reason: string;
-}
-
-export interface PlatformSaasCfdiCloseExternalResult {
-  /** Notas de crédito en cola que el cierre descartó. */
-  creditNotesDiscarded: number;
+  closedAt: string;
+  /** Desde aquí, `null` en un cierre anterior o con un API anterior. */
+  paymentMethod: ExternalPaymentMethod | null;
+  responsibleName: string | null;
+  ppdAfterPaymentCase: string | null;
+  replacedPueUuid: string | null;
+  /** También `null` si ese usuario ya no existe. */
+  closedByName: string | null;
 }
 
 export type SaasCfdiCancelReason = "01" | "02" | "03" | "04" | "unknown";
@@ -278,6 +287,8 @@ export interface PlatformEmitterUpdateInput {
 
 export const platformSaasCfdiQueryKeys = {
   all: () => ["platform", "saas-cfdi"] as const,
+  externalClose: (cfdiId: string) =>
+    [...platformSaasCfdiQueryKeys.all(), "external-close", cfdiId] as const,
   invoiceCfdis: (tenantId: string, invoiceId: string) =>
     [...platformSaasCfdiQueryKeys.all(), "invoice", tenantId, invoiceId] as const,
   emitter: () => ["platform", "billing", "emitter"] as const,

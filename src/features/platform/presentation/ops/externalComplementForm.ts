@@ -7,6 +7,7 @@ import type {
   ExternalComplementDetail,
   ExternalComplementParty,
 } from "../../domain/externalComplements";
+import { closeExternalCopy } from "../copy/closeExternalCopy";
 import { formatCollectionsCents, formatDeadlineDay, opsRegisterPaymentCopy } from "./opsCollectionsCopy";
 import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
 import { formatTodayTime } from "./opsTodayCopy";
@@ -28,7 +29,8 @@ export interface ComplementDataGroup {
 
 /** Lo que se ve en la hoja y lo que se copia salen de aquí: no pueden decir cosas distintas. */
 export interface ComplementData {
-  amount: string;
+  /** null = no hay un monto que copiar. */
+  amount: string | null;
   /** El depósito pagó algo más que estas facturas. */
   deposit: string | null;
   groups: ComplementDataGroup[];
@@ -46,6 +48,31 @@ const row = (label: string, value: string | number | null | undefined, mono = fa
   value === null || value === undefined || value === "" ? [] : [{ label, value: String(value), mono }];
 const money = (label: string, cents: number | null) =>
   row(label, cents === null ? null : formatCollectionsCents(cents), true);
+
+/** Lo que se necesita para revisar el XML cuando el sistema ya emitió uno de ese pago. */
+export function complementReviewOf(complement: ExternalComplementDetail): ComplementData {
+  const ours = complement.coexistsWith;
+  const payment = paymentDataOf(complement);
+  const invoiceGroup = (folio: string | null, title: string, uuid: string | null, paidCents: number | null) => ({
+    folio: folio ?? opsRegisterPaymentCopy.rejection.noFolio,
+    title,
+    rows: [...row(copy.uuid, uuid, true), ...money(copy.paid, paidCents)],
+  });
+  return {
+    amount: null,
+    deposit: null,
+    groups: [
+      ...complement.invoices.map((i) =>
+        invoiceGroup(i.folio, i.madeOutside ? copy.madeOutside : copy.fromSystem, i.uuid, i.paidCents),
+      ),
+      // Cancelado el del sistema, el hecho a mano debe incluirlas todas.
+      ...(ours?.status === "cancelled"
+        ? ours.coveredInvoices.map((i) => invoiceGroup(i.chargeFolio, copy.fromSystem, i.uuid, i.paidCents))
+        : []),
+      { title: copy.payment, rows: [...row(copy.paidAt, payment.paidAt), ...row(copy.form, payment.form)] },
+    ],
+  };
+}
 
 function receiverRows(party: ExternalComplementParty | null, receiverRfc: string): ComplementDataRow[] {
   const rfc = party?.rfc ?? receiverRfc;
@@ -121,26 +148,49 @@ export function paidOnDay(complement: Pick<ExternalComplementDetail, "payment">)
   return toMexicoDayKey(complement.payment.paidAt);
 }
 
-export function complementDataOf(complement: ExternalComplementDetail): ComplementData {
+function paymentDataOf(complement: ExternalComplementDetail): ComplementPaymentData {
   const { payment } = complement;
   const day = paidOnDay(complement);
   const text = day ? formatDeadlineDay(day) : "";
-  return buildComplementData(
-    complement,
-    {
-      paidAt: !text ? "" : payment.hasTime ? `${text}, ${formatTodayTime(payment.paidAt!)}` : copy.withoutTime(text),
-      form: satPaymentFormLabel(payment.satPaymentForm),
-      currency: payment.currency,
-      reference: payment.reference,
-    },
-    complement.depositCents,
+  return {
+    paidAt: !text ? "" : payment.hasTime ? `${text}, ${formatTodayTime(payment.paidAt!)}` : copy.withoutTime(text),
+    form: satPaymentFormLabel(payment.satPaymentForm),
+    currency: payment.currency,
+    reference: payment.reference,
+  };
+}
+
+export function complementDataOf(complement: ExternalComplementDetail): ComplementData {
+  return buildComplementData(complement, paymentDataOf(complement), complement.depositCents);
+}
+
+/** Qué se dice de los del sistema ya cancelados. Vacío si no hay, o si el que convive sigue vigente. */
+export function cancelledComplementNotices({
+  coexistsWith: ours,
+  cancelledComplementUuids,
+  removedFolio,
+}: ExternalComplementDetail): string[] {
+  const uuids = !ours ? cancelledComplementUuids : ours.status === "cancelled" ? [ours.uuid] : [];
+  return uuids.map((uuid) =>
+    removedFolio
+      ? opsExternalComplementCopy.coexists.removed[removedFolio.cause](uuid, removedFolio.uuid)
+      : closeExternalCopy.complementCancelled(uuid, "el sistema"),
   );
 }
 
+/** Quien lo hará necesita saber a cuáles sustituye; si se quitó un folio, el mismo aviso que se ve. */
+function replacementLines(complement: ExternalComplementDetail): string[] {
+  const { cancelledComplementUuids, removedFolio, replacesUuid } = complement;
+  if (cancelledComplementUuids.length > 0 && removedFolio) return cancelledComplementNotices(complement);
+  const replaced = cancelledComplementUuids.length > 0 ? cancelledComplementUuids : [replacesUuid];
+  return replaced.flatMap((uuid) => (uuid ? opsExternalComplementCopy.replaces.join(uuid) : []));
+}
+
 /** El texto de «Copiar datos»: lo mismo que se ve, en el mismo orden. */
-export function complementDataText(data: ComplementData, replacesUuid: string | null): string {
+export function complementDataText(complement: ExternalComplementDetail): string {
+  const data = complementDataOf(complement);
   const blocks = [
-    replacesUuid ? opsExternalComplementCopy.replaces.join(replacesUuid) : null,
+    ...replacementLines(complement),
     [`${copy.amount}: ${data.amount}`, data.deposit].filter(Boolean).join("\n"),
     ...data.groups.map((g) =>
       [g.folio ? `${g.folio} · ${g.title}` : g.title, ...g.rows.map((r) => `${r.label}: ${r.value}`)].join("\n"),

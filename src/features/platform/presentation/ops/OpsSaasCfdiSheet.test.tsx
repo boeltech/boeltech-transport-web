@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "@shared/api/interceptors/error-handler";
@@ -66,6 +66,7 @@ vi.mock("../../application/hooks/usePlatformSaasCfdi", () => ({
   useResendPlatformSaasCfdi: () => ({ mutate: mocks.resendMutate, isPending: false }),
   useRequestPlatformFiscalReceiver: () => ({ mutate: vi.fn(), isPending: false }),
   useClosePlatformSaasCfdiExternally: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePlatformExternalClosePreview: () => ({ isLoading: true, refetch: vi.fn() }),
   useReleasePlatformSaasCfdi: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
@@ -73,6 +74,25 @@ vi.mock("../../application/hooks/usePlatformAccounts", () => ({
   usePlatformAccount: (id: string) => ({
     data: id ? { fiscalReceiver: { billingEmail: "pagos@cliente.mx" } } : undefined,
   }),
+}));
+
+vi.mock("./useExternalCloseSatCheck", () => ({ useExternalCloseSatCheck: () => null }));
+
+vi.mock("./OpsExternalComplementSheet", () => ({
+  OpsExternalComplementSheet: ({
+    complementId,
+    canMutate,
+    onClose,
+  }: {
+    complementId: string | null;
+    canMutate: boolean;
+    onClose: () => void;
+  }) =>
+    complementId ? (
+      <button data-testid="hoja-complemento" onClick={onClose}>
+        {complementId} {canMutate ? "captura" : "solo lee"}
+      </button>
+    ) : null,
 }));
 
 vi.mock("./OpsFiscalReceiverSheet", () => ({
@@ -728,10 +748,12 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
             uuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
             reason: "El RFC anterior estaba equivocado",
             closedAt: "2026-12-25T18:00:00.000Z",
+            paymentMethod: null,
           },
         }),
       ]);
       expect(screen.getByText("Facturado por fuera")).toBeInTheDocument();
+      expect(screen.queryByText(/^Complemento de pago/)).toBeNull();
       expect(
         screen.getByText(
           "Esta factura se cerró sin timbrar el 25 dic 2026. El cobro se facturó a mano con el folio fiscal 3F2504E0-4F89-41D3-9A0C-0305E82C3301. Si hay una devolución, la nota de crédito la hace tu contador.",
@@ -742,6 +764,192 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
         screen.queryByRole("button", { name: /Reintentar|Reencolar|Reenviar|Descargar|Corregir|sin timbrar/ }),
       ).toBeNull();
       expect(screen.queryByText(/RECEIVER_RFC_CHANGED/)).toBeNull();
+    });
+
+    describe("cerrada con método", () => {
+      const REP = "E5E5E5E5-5555-4555-8555-000000000005";
+      const MANUAL = "F6F6F6F6-6666-4666-8666-000000000006";
+      const closed = (invoice: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+        doc({
+          status: "invoiced_externally",
+          statusView: "invoiced_externally",
+          reviewKind: null,
+          lastError: null,
+          canCloseExternal: false,
+          charge: { folio: "C-1", status: "open" },
+          externalInvoice: {
+            uuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+            reason: "El RFC anterior estaba equivocado",
+            closedAt: "2026-12-25T18:00:00.000Z",
+            paymentMethod: "PPD",
+            responsibleName: "Julia Campos",
+            ppdAfterPaymentCase: null,
+            replacedPueUuid: null,
+            closedByName: "Andrea Solís",
+            ...invoice,
+          },
+          externalComplement: null,
+          cancelledComplementUuids: [],
+          ...over,
+        });
+      const paid = (complement: Record<string, unknown>, invoice: Record<string, unknown> = {}) =>
+        closed(invoice, {
+          charge: { folio: "C-1", status: "paid" },
+          externalComplement: {
+            id: "ec-1",
+            responsibleName: "Laura Ortiz",
+            responsibleAssumed: false,
+            deadline: "2026-12-05",
+            daysLeft: 3,
+            currentFolio: null,
+            coexistsWith: null,
+            ...complement,
+          },
+        });
+      const REST =
+        "con todas las facturas a crédito del mismo RFC que cubrió ese pago. La consola no lo emite.";
+      const END = "Si ya se hizo, no hagas otro: captura su folio.";
+
+      it.each([
+        ["PUE", "de contado"],
+        ["PPD", "a crédito"],
+      ])("%s: dice cómo se facturó", (paymentMethod, text) => {
+        show([closed({ paymentMethod })]);
+        expect(
+          screen.getByText(
+            `Esta factura se cerró sin timbrar el 25 dic 2026. El cobro se facturó a mano, ${text}, con el folio fiscal 3F2504E0-4F89-41D3-9A0C-0305E82C3301. Si hay una devolución, la nota de crédito la hace tu contador.`,
+          ),
+        ).toBeInTheDocument();
+        expect(screen.queryAllByText(/^Complemento de pago:/)).toHaveLength(
+          paymentMethod === "PPD" ? 1 : 0,
+        );
+      });
+
+      it.each([
+        [
+          "sin pagar",
+          closed({}),
+          "Complemento de pago: lo hace Julia Campos a mano cuando se pague el cobro. La consola no lo emite.",
+        ],
+        [
+          "sin pagar y sin responsable",
+          closed({ responsibleName: null }),
+          "Complemento de pago: falta confirmar quién lo hace. Se hace a mano cuando se pague el cobro. La consola no lo emite. Esta factura la cerró Andrea Solís.",
+        ],
+        [
+          "sin pagar, sin responsable y usuario borrado",
+          closed({ responsibleName: null, closedByName: null }),
+          "Complemento de pago: falta confirmar quién lo hace. Se hace a mano cuando se pague el cobro. La consola no lo emite.",
+        ],
+        [
+          "pagada, vence hoy",
+          paid({ daysLeft: 0 }),
+          `Complemento de pago pendiente: lo hace Laura Ortiz a mano, a más tardar el 5 dic 2026, ${REST} ${END}`,
+        ],
+        [
+          "pagada, vencida",
+          paid({ daysLeft: -1 }),
+          `Complemento de pago pendiente: lo hace Laura Ortiz a mano, cuanto antes, porque el plazo venció el 5 dic 2026, ${REST} ${END}`,
+        ],
+        [
+          "pagada, falta confirmar quién",
+          paid({ responsibleAssumed: true }),
+          `Complemento de pago pendiente: falta confirmar quién lo hace. Se hace a mano, a más tardar el 5 dic 2026, ${REST} Esta factura la cerró Andrea Solís. ${END}`,
+        ],
+        [
+          "pagada, vencida, falta confirmar y usuario borrado",
+          paid({ responsibleAssumed: true, daysLeft: -4 }, { closedByName: null }),
+          `Complemento de pago pendiente: falta confirmar quién lo hace. Se hace a mano, cuanto antes, porque el plazo venció el 5 dic 2026, ${REST} ${END}`,
+        ],
+      ])("a crédito, %s", (_name, document, text) => {
+        show([document]);
+        expect(screen.getByText(text)).toBeInTheDocument();
+      });
+
+      it.each([
+        ["platform_owner", "ec-1 captura"],
+        ["platform_support", "ec-1 solo lee"],
+      ])("%s: abre el complemento encima, y al volver el foco queda en la factura", async (role, text) => {
+        mocks.role = role;
+        const user = userEvent.setup();
+        show([paid({})]);
+        await user.click(screen.getByRole("button", { name: "Ver complemento" }));
+        expect(screen.getByTestId("hoja-complemento")).toHaveTextContent(text);
+        fireEvent.click(screen.getByTestId("hoja-complemento"));
+        expect(screen.queryByTestId("hoja-complemento")).toBeNull();
+        await vi.waitFor(() => expect(screen.getByTestId("ops-saas-cfdi-sheet")).toHaveFocus());
+      });
+
+      it("sin complemento todavía, no hay qué abrir", () => {
+        show([closed({})]);
+        expect(screen.queryByRole("button", { name: "Ver complemento" })).toBeNull();
+      });
+
+      it("con el folio del complemento capturado, lo dice y ya no pide nada", () => {
+        show([paid({ currentFolio: { uuid: MANUAL, issuedOn: null } })]);
+        expect(screen.getByText(`Complemento de pago: hecho a mano, con el folio fiscal ${MANUAL}.`)).toBeInTheDocument();
+        expect(screen.queryByText(/pendiente|El de la consola/)).toBeNull();
+      });
+
+      it.each([
+        ["stamped", `El de la consola, ${REP}, cubre las demás facturas de ese pago. No canceles ninguno.`],
+        ["cancel_in_progress", `El de la consola, ${REP}, cubre las demás facturas de ese pago. No canceles ninguno.`],
+        ["cancelled", `El de la consola, ${REP}, ya está cancelado y cubría las demás facturas de ese pago. Consulta a tu contador.`],
+      ])("con dos complementos, el de la consola %s", (status, text) => {
+        show([paid({ currentFolio: { uuid: MANUAL, issuedOn: null }, coexistsWith: { uuid: REP, status } })]);
+        expect(screen.getByText(text)).toBeInTheDocument();
+      });
+
+      const MISSING = "Falta el folio del complemento hecho a mano. Las demás facturas de ese pago ya están en el de la consola, " + REP + ". Si el hecho a mano está bien, ";
+      it.each([
+        ["platform_owner", 3, `${MISSING}captura otra vez su folio y su monto. Si se canceló o está mal, no hagas otro ni canceles el de la consola: avisa a soporte técnico para que lo revise un contador. El plazo vence el 5 dic 2026.`],
+        ["platform_support", -1, `${MISSING}el propietario debe capturar otra vez su folio y su monto. Si se canceló o está mal, no hagas otro ni canceles el de la consola: avisa al propietario para que lo revise un contador. El plazo venció el 5 dic 2026.`],
+      ])("se quitó el folio y el de la consola sigue vigente, %s", (role, daysLeft, text) => {
+        mocks.role = role;
+        show([paid({ daysLeft, responsibleAssumed: true, coexistsWith: { uuid: REP, status: "stamped" } })]);
+        expect(screen.getByText(text)).toBeInTheDocument();
+        expect(screen.queryByText(/^Complemento de pago/)).toBeNull();
+      });
+
+      it("se quitó el folio y el de la consola ya está cancelado: el pendiente de siempre", () => {
+        show([
+          {
+            ...paid({ coexistsWith: { uuid: REP, status: "cancelled" } }),
+            cancelledComplementUuids: [REP],
+          },
+        ]);
+        expect(screen.getByText(/^Complemento de pago pendiente: lo hace Laura Ortiz/)).toBeInTheDocument();
+        expect(screen.getByText(/^El complemento que la consola emitió para ese pago/)).toBeInTheDocument();
+      });
+
+      it("sin cancelados en la lista, el de la consola cancelado no se menciona: queda el pendiente y su botón", () => {
+        show([paid({ coexistsWith: { uuid: REP, status: "cancelled" } })]);
+        expect(screen.getByText(/^Complemento de pago pendiente: lo hace Laura Ortiz/)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Ver complemento" })).toBeInTheDocument();
+        expect(screen.queryByText(/que la consola emitió/)).toBeNull();
+      });
+
+      it("sustituye a una de contado, y el complemento de la consola está cancelado", () => {
+        show([
+          {
+            ...paid({}, { ppdAfterPaymentCase: "replaces_unpaid_pue", replacedPueUuid: "C3C3" }),
+            cancelledComplementUuids: [REP],
+          },
+        ]);
+        expect(
+          screen.getByText(
+            "Sustituye a la factura de contado C3C3, que no se pagó en su mes. Comprueba que el SAT ya la muestre cancelada.",
+          ),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(/^El complemento que la consola emitió para ese pago, E5E5.*, está cancelado\./),
+        ).toBeInTheDocument();
+      });
+
+      it("otro caso: la marca «Pagada antes de facturar»", () => {
+        show([{ ...paid({}, { ppdAfterPaymentCase: "other" }), paidBeforeInvoice: true }]);
+        expect(screen.getByText("Pagada antes de facturar")).toBeInTheDocument();
+      });
     });
   });
 
@@ -841,6 +1049,12 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
       show([held({ canCloseExternal: true })]);
       expect(footerButtons()).toEqual(["Cerrar sin timbrar", "Liberar para timbrar"]);
       expect(releaseButton().parentElement).toHaveClass("sm:grid-cols-2");
+      expect(screen.getAllByText("Cerrar sin timbrar", { selector: "li strong" })).toHaveLength(1);
+    });
+
+    it("receptor: «copia al emitir»", () => {
+      show([held({ receiverSnapshot: { legal_name: "EJEMPLO", rfc: "TEC000000XX1" } })]);
+      expect(screen.getByText("· copia al emitir")).toBeInTheDocument();
     });
 
     it("con el cobro pagado, el subtítulo lo dice", () => {
@@ -913,7 +1127,9 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
         }),
       ]);
       expect(
-        screen.getByText(/^Esta factura sustituye a otra .* y el cobro ya está pagado, /),
+        screen.getByText(
+          /^Esta factura sustituye a otra .* usa «Cerrar sin timbrar», aunque el cobro no esté pagado; /,
+        ),
       ).toBeInTheDocument();
       expect(footerButtons()).toEqual(["Cerrar sin timbrar", "Corregir receptor"]);
       expect(screen.queryByText(/Liberar para timbrar|^Sustituye a$/)).toBeNull();

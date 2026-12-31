@@ -307,7 +307,19 @@ describe("PaymentMethodsCard", () => {
     expect(onGatewayUnavailable).toHaveBeenCalled();
   });
 
-  async function openSheetAndStartSetup() {
+  it("con un cargo no encontrado, el servicio caído no invita a transferir", async () => {
+    mockListPaymentMethods.mockRejectedValue(
+      new ApiError("Gateway down", 503, SAAS_STRIPE_NOT_CONFIGURED),
+    );
+    wrap(<PaymentMethodsCard hasNotFoundCharge />);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /^El cobro con tarjeta no está disponible en este momento\. Contacta a Boeltech\.$/,
+      ),
+    );
+  });
+
+  async function openSheetAndStartSetup(manageWarning?: string) {
     const user = userEvent.setup();
     mockCreateSetupIntent.mockResolvedValue({
       clientSecret: "seti_secret",
@@ -315,7 +327,7 @@ describe("PaymentMethodsCard", () => {
       setupIntentId: "seti_1",
     });
 
-    wrap(<PaymentMethodsCard />);
+    wrap(<PaymentMethodsCard manageWarning={manageWarning} />);
 
     await waitFor(() => {
       expect(
@@ -349,6 +361,18 @@ describe("PaymentMethodsCard", () => {
 
     return { user, sheet };
   }
+
+  it("el aviso sigue a la vista con el formulario para guardar abierto", async () => {
+    const { sheet } = await openSheetAndStartSetup("Intentaremos cobrar.");
+    expect(within(sheet).getByRole("note")).toHaveTextContent(
+      "Intentaremos cobrar.",
+    );
+    expect(
+      within(sheet).getByRole("button", {
+        name: billingCopy.paymentMethods.saveCard,
+      }),
+    ).toBeInTheDocument();
+  });
 
   it("keeps the Sheet open when focus leaves without a pointer event", async () => {
     await openSheetAndStartSetup();

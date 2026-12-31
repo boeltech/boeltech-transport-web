@@ -5,6 +5,17 @@ import { apiClient, type ApiSingleResponse } from "@shared/api";
 import { parseSaasCfdiHoldReason, parseSaasCfdiStatusView } from "@shared/saas-cfdi";
 import { parseOriginalCheckMinutes } from "../domain/saasCfdi";
 import type {
+  ExistingComplement,
+  ExternalCloseSatResult,
+  PlatformExternalClosePreview,
+  PlatformExternalCloseSatCheck,
+  PlatformExternalTransferNotice,
+  PlatformSaasCfdiCloseExternalInput,
+  PlatformSaasCfdiCloseExternalResult,
+  PpdAfterPayment,
+} from "../domain/externalClose";
+import { mapChargeExternalComplement } from "./platformExternalComplementRead";
+import type {
   PlatformAccountCfdiAttentionReason,
   PlatformAccountCfdiSummary,
   PlatformEmitterProfile,
@@ -16,9 +27,8 @@ import type {
   PlatformSaasCfdiCancellationOutcome,
   PlatformSaasCfdiCancellationResult,
   PlatformSaasCfdiCancelRetryResult,
-  PlatformSaasCfdiCloseExternalInput,
-  PlatformSaasCfdiCloseExternalResult,
   PlatformSaasCfdiDetail,
+  PlatformSaasCfdiExternalInvoice,
   PlatformSaasCfdiRelease,
   PlatformSaasCfdiReleaseInput,
   PlatformSaasCfdiReleasePreview,
@@ -203,6 +213,166 @@ function mapReleasePreview(raw: unknown): PlatformSaasCfdiReleasePreview | null 
   };
 }
 
+function mapExternalInvoice(raw: unknown): PlatformSaasCfdiExternalInvoice | null {
+  const invoice = raw as
+    | {
+        uuid: string;
+        reason: string;
+        closed_at: string;
+        payment_method?: string | null;
+        responsible_name?: string | null;
+        ppd_after_payment_case?: string | null;
+        replaced_pue_uuid?: string | null;
+        closed_by_name?: string | null;
+      }
+    | null
+    | undefined;
+  if (!invoice) return null;
+  const { payment_method: method } = invoice;
+  return {
+    uuid: invoice.uuid,
+    reason: invoice.reason,
+    closedAt: invoice.closed_at,
+    paymentMethod: method === "PUE" || method === "PPD" ? method : null,
+    responsibleName: invoice.responsible_name ?? null,
+    ppdAfterPaymentCase: invoice.ppd_after_payment_case ?? null,
+    replacedPueUuid: invoice.replaced_pue_uuid ?? null,
+    closedByName: invoice.closed_by_name ?? null,
+  };
+}
+
+const mapCancelledComplements = (raw: unknown): string[] =>
+  Array.isArray(raw) ? raw.map((item: { uuid: string }) => item.uuid) : [];
+
+interface ApiExternalClosePreview {
+  charge: {
+    status: string;
+    amount_cents: number;
+    amount_due_cents: number;
+    paid_on: string | null;
+  };
+  deadline: string | null;
+  days_left: number | null;
+  original_issuer_rfc: string | null;
+  original_issued_on: string | null;
+  account_rfc: string | null;
+  deposit_groups: Array<{
+    receiver_rfc: string | null;
+    other_credit_folios: string[];
+    other_credit_latest_issued_on: string | null;
+    credit_paid_cents: number;
+    ours: {
+      cfdi_id: string;
+      state: string;
+      uuid: string | null;
+      amount_cents: number;
+      covered_folios: string[];
+      can_coexist: boolean;
+      blocks_close?: boolean;
+    } | null;
+    external: {
+      responsible_name: string | null;
+      responsible_assumed: boolean;
+      folio: { uuid: string } | null;
+    } | null;
+  }>;
+  possible_same_deposit: Array<{ folio: string }>;
+  transfer_notice?: {
+    id: string;
+    version: number;
+    status: PlatformExternalTransferNotice["status"];
+    paid_on: string;
+    amount_cents: number;
+    payment_form: string;
+  } | null;
+}
+
+function mapExternalClosePreview(raw: ApiExternalClosePreview): PlatformExternalClosePreview {
+  const { transfer_notice: notice } = raw;
+  return {
+    charge: {
+      status: raw.charge.status,
+      amountCents: raw.charge.amount_cents,
+      amountDueCents: raw.charge.amount_due_cents,
+      paidOn: raw.charge.paid_on,
+    },
+    deadline: raw.deadline,
+    daysLeft: raw.days_left,
+    originalIssuerRfc: raw.original_issuer_rfc,
+    originalIssuedOn: raw.original_issued_on,
+    accountRfc: raw.account_rfc,
+    depositGroups: raw.deposit_groups.map(({ ours, external, ...group }) => ({
+      receiverRfc: group.receiver_rfc,
+      otherCreditFolios: group.other_credit_folios,
+      otherCreditLatestIssuedOn: group.other_credit_latest_issued_on,
+      creditPaidCents: group.credit_paid_cents,
+      ours: ours
+        ? {
+            cfdiId: ours.cfdi_id,
+            state: ours.state,
+            uuid: ours.uuid,
+            amountCents: ours.amount_cents,
+            coveredFolios: ours.covered_folios,
+            canCoexist: ours.can_coexist,
+            ...(ours.blocks_close === undefined ? {} : { blocksClose: ours.blocks_close }),
+          }
+        : null,
+      external: external
+        ? {
+            responsibleName: external.responsible_name,
+            responsibleAssumed: external.responsible_assumed,
+            folioUuid: external.folio?.uuid ?? null,
+          }
+        : null,
+    })),
+    possibleSameDepositFolios: raw.possible_same_deposit.map((charge) => charge.folio),
+    ...(notice === undefined
+      ? {}
+      : {
+          transferNotice: notice && {
+            id: notice.id,
+            version: notice.version,
+            status: notice.status,
+            paidOn: notice.paid_on,
+            amountCents: notice.amount_cents,
+            paymentForm: notice.payment_form,
+          },
+        }),
+  };
+}
+
+function existingComplementBody(complement: ExistingComplement) {
+  if (complement.answer === "not_done") {
+    return { answer: complement.answer, ours_cfdi_id: complement.oursCfdiId };
+  }
+  return {
+    answer: complement.answer,
+    ours_cfdi_id: complement.oursCfdiId,
+    uuid: complement.uuid,
+    issued_on: complement.issuedOn,
+    ...(complement.amountCents === undefined ? {} : { amount_cents: complement.amountCents }),
+    issued_by_name: complement.issuedByName,
+    files_location: complement.filesLocation,
+    confirmed: true,
+  };
+}
+
+function ppdAfterPaymentBody(answer: PpdAfterPayment) {
+  switch (answer.case) {
+    case "replaces_unpaid_pue":
+      return {
+        case: answer.case,
+        replaced_pue_uuid: answer.replacedPueUuid,
+        replaced_pue_issued_on: answer.replacedPueIssuedOn,
+        pue_cancel_receipt_confirmed: true,
+      };
+    case "other":
+      return { case: answer.case, conserve_confirmed: true };
+    case "issued_before_payment":
+      return { case: answer.case };
+  }
+}
+
 function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
   const last = raw.last_error as
     | { kind: string; code: string | null; message: string | null }
@@ -212,10 +382,6 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
   const attempts = Array.isArray(raw.attempts) ? raw.attempts : [];
   const original = raw.original as
     | { series?: string | null; folio?: number | null; cancelled?: boolean }
-    | null
-    | undefined;
-  const external = raw.external_invoice as
-    | { uuid: string; reason: string; closed_at: string }
     | null
     | undefined;
   return {
@@ -261,9 +427,9 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
           cancelled: original.cancelled === true,
         }
       : null,
-    externalInvoice: external
-      ? { uuid: external.uuid, reason: external.reason, closedAt: external.closed_at }
-      : null,
+    externalInvoice: mapExternalInvoice(raw.external_invoice),
+    externalComplement: mapChargeExternalComplement(raw.external_complement),
+    cancelledComplementUuids: mapCancelledComplements(raw.cancelled_complements),
     attempts: attempts.map((a) => {
       const row = a as Record<string, unknown>;
       return {
@@ -385,16 +551,78 @@ export const platformSaasCfdiApi = {
     );
   },
 
+  getExternalClose: async (cfdiId: string): Promise<PlatformExternalClosePreview> => {
+    const response = await apiClient.get<ApiSingleResponse<ApiExternalClosePreview>>(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/close-external`,
+      { authScope: "platform" },
+    );
+    return mapExternalClosePreview(response.data);
+  },
+
+  /** Pregunta al SAT por el complemento de la consola. Guarda solo si ya está cancelado. */
+  checkExternalClose: async (
+    cfdiId: string,
+    receiverRfc: string,
+  ): Promise<PlatformExternalCloseSatCheck> => {
+    const { data } = await apiClient.post<
+      ApiSingleResponse<
+        ApiExternalClosePreview & {
+          sat_check: { result: ExternalCloseSatResult; uuid?: string | null };
+        }
+      >
+    >(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/close-external/check-sat`,
+      { receiver_rfc: receiverRfc },
+      { authScope: "platform" },
+    );
+    return {
+      preview: mapExternalClosePreview(data),
+      result: data.sat_check.result,
+      uuid: data.sat_check.uuid ?? null,
+    };
+  },
+
   closeExternal: async (
     cfdiId: string,
     input: PlatformSaasCfdiCloseExternalInput,
   ): Promise<PlatformSaasCfdiCloseExternalResult> => {
-    const response = await apiClient.post<ApiSingleResponse<{ credit_notes_discarded?: number }>>(
+    const response = await apiClient.post<
+      ApiSingleResponse<{
+        credit_notes_discarded?: number;
+        external_complement?: unknown;
+        cancelled_complements?: unknown;
+      }>
+    >(
       `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/close-external`,
-      { external_uuid: input.externalUuid, reason: input.reason },
+      {
+        external_uuid: input.externalUuid,
+        reason: input.reason,
+        issued_on: input.issuedOn,
+        confirmed_issuer_rfc: input.confirmedIssuerRfc,
+        sat_valid_confirmed: true,
+        files_ref: input.filesRef,
+        ...(input.transferNotice === undefined ? {} : { transfer_notice: input.transferNotice }),
+        payment_method: input.paymentMethod,
+        ...(input.paymentMethod === "PUE"
+          ? { payment_form: input.paymentForm }
+          : {
+              receiver_rfc: input.receiverRfc,
+              responsible_name: input.responsibleName,
+              ppd_after_payment: input.ppdAfterPayment
+                ? ppdAfterPaymentBody(input.ppdAfterPayment)
+                : null,
+              ...(input.existingComplement
+                ? { existing_complement: existingComplementBody(input.existingComplement) }
+                : {}),
+            }),
+      },
       { authScope: "platform" },
     );
-    return { creditNotesDiscarded: response.data.credit_notes_discarded ?? 0 };
+    return {
+      creditNotesDiscarded: response.data.credit_notes_discarded ?? 0,
+      externalComplement: mapChargeExternalComplement(response.data.external_complement),
+      cancelledComplementUuids: mapCancelledComplements(response.data.cancelled_complements),
+    };
   },
 
   release: async (cfdiId: string, input: PlatformSaasCfdiReleaseInput): Promise<void> => {
