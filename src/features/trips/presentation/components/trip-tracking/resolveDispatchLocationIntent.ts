@@ -2,7 +2,7 @@ import type {
   CreateTrackingEventInput,
   TripStop,
 } from "@features/trips/domain";
-import { StopStatus } from "@features/trips/domain";
+import { hasStopArrived, StopStatus } from "@features/trips/domain";
 
 /**
  * Intención explícita en el sheet de despacho (PD6 / D4).
@@ -30,10 +30,13 @@ export function suggestDefaultDispatchLocationIntent(input: {
 
 /** PD7: llegada ya registrada (app u office) — no re-enviar `stop_arrived`. */
 export function originStopAlreadyArrived(
-  originStop?: Pick<TripStop, "actualArrival" | "status"> | null,
+  originStop?:
+    | (Pick<TripStop, "actualArrival" | "status"> &
+        Partial<Pick<TripStop, "actualDeparture" | "times">>)
+    | null,
 ): boolean {
   if (!originStop) return false;
-  if (originStop.actualArrival != null) return true;
+  if (hasStopArrived({ actualDeparture: null, ...originStop })) return true;
   return (
     originStop.status === StopStatus.IN_PROGRESS ||
     originStop.status === StopStatus.COMPLETED

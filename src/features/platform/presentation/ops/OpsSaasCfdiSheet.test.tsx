@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "@shared/api/interceptors/error-handler";
@@ -1170,6 +1170,55 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
       .setup()
       .click(screen.getByRole("button", { name: "Volver a solicitar cancelación" }));
     expect(mocks.cancelMutate).toHaveBeenCalledWith("cfdi-1");
+  });
+
+  describe("complemento detenido por datos distintos", () => {
+    const differs = doc({
+      id: "rep-1",
+      kind: "P",
+      lastError: {
+        kind: "config",
+        code: "COMPLEMENT_RECEIVER_DATA_DIFFERS",
+        message:
+          "Las facturas de este pago son del mismo RFC con datos distintos, y ese RFC ya no es el de la cuenta",
+      },
+    });
+
+    it("explica por renglones y ofrece corregir y reencolar", async () => {
+      show([stampedI, differs]);
+      const row = within(screen.getByTestId("ops-saas-cfdi-related-rep-1"));
+      const reason = row.getByText(/No registres el pago otra vez\./);
+      expect(reason).toHaveClass("whitespace-pre-line");
+      expect(reason.textContent?.split("\n")).toHaveLength(4);
+      expect(row.getByText(/^COMPLEMENT_RECEIVER_DATA_DIFFERS · /)).toBeInTheDocument();
+      expect(row.getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Corregir receptor",
+        "Reencolar timbrado",
+      ]);
+      await userEvent.setup().click(row.getByRole("button", { name: /^Reencolar timbrado/ }));
+      expect(mocks.requeueMutate).toHaveBeenCalledWith("rep-1");
+    });
+
+    it("con datos incompletos, reencolar sigue primero", () => {
+      show([stampedI, { ...differs, lastError: { kind: "config", code: "RECEIVER_INCOMPLETE", message: "x" } }]);
+      const row = within(screen.getByTestId("ops-saas-cfdi-related-rep-1"));
+      expect(row.getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Reencolar timbrado",
+        "Corregir receptor",
+      ]);
+    });
+
+    it("soporte lee la explicación, sin botones", () => {
+      mocks.role = "platform_support";
+      try {
+        show([stampedI, differs]);
+        const row = within(screen.getByTestId("ops-saas-cfdi-related-rep-1"));
+        expect(row.getByText(/No registres el pago otra vez\./)).toBeInTheDocument();
+        expect(row.queryByRole("button", { name: /Corregir receptor|Reencolar/ })).toBeNull();
+      } finally {
+        mocks.role = "platform_owner";
+      }
+    });
   });
 
   it("faltan datos del cliente: corregir receptor y reencolar", () => {

@@ -135,6 +135,31 @@ describe("saasCfdiAttentionText", () => {
     ).toBe(`Una factura sigue vigente · ${reason}`);
   });
 
+  it("complemento detenido por datos distintos: motivo largo por renglones y motivo corto", () => {
+    const error = { kind: "config", code: "COMPLEMENT_RECEIVER_DATA_DIFFERS" };
+    expect(saasCfdiReviewText("P", error, "stamp").split("\n")).toEqual([
+      "Las facturas de este pago son del mismo RFC, con datos fiscales distintos, y ese RFC ya no es el de la cuenta. No registres el pago otra vez.",
+      "Si el RFC de la cuenta se cambió por error: corrígelo, revisa sus demás datos y reencola el timbrado.",
+      "Si el cliente sí cambió de RFC: no reencoles. Pídele la constancia vigente del RFC de las facturas y avisa al propietario de la consola.",
+      "El complemento vence el día 5 del mes siguiente al pago.",
+    ]);
+    const withDate = saasCfdiReviewText("P", error, "stamp", true);
+    expect(withDate.split("\n")).toHaveLength(3);
+    expect(withDate).not.toContain("día 5");
+    expect(
+      saasCfdiAttentionText({ documentKind: "P", chargeFolio: "C-1", reason: "in_review", error }),
+    ).toBe(
+      "El complemento de pago de C-1 está en revisión · sus facturas tienen datos fiscales distintos y su RFC ya no es el de la cuenta",
+    );
+    expect(
+      saasCfdiAttentionText({
+        documentKind: "P",
+        reason: "in_review",
+        error: { kind: "config", code: "RECEIVER_INCOMPLETE" },
+      }),
+    ).toBe("Un complemento de pago está en revisión · faltan datos fiscales del cliente");
+  });
+
   it("sustituta detenida por cambio de RFC", () => {
     expect(
       saasCfdiAttentionText({

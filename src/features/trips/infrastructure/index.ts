@@ -17,6 +17,11 @@ export {
 } from "./repositories/expenseRepository";
 
 export {
+  mapApiStopTimeConflict,
+  type ApiStopTimeConflict,
+} from "./api/stop-times-mappers";
+
+export {
   TrackingRepository,
   createTrackingRepository,
   trackingRepository,

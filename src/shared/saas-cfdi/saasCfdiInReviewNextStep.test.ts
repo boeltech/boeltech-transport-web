@@ -44,6 +44,8 @@ describe("saasCfdiInReviewNextStep", () => {
     ["config", "PLATFORM_EMITTER_INCOMPLETE", "requeue_ops"],
     ["config", "PLATFORM_CSD_MISSING", "requeue_ops"],
     ["config", "RECEIVER_INCOMPLETE", "fix_receiver_requeue"],
+    ["config", "COMPLEMENT_RECEIVER_DATA_DIFFERS", "fix_receiver_requeue"],
+    ["validation", "COMPLEMENT_RECEIVER_DATA_DIFFERS", "fix_receiver_requeue"],
     ["config", "RECEIVER_RFC_CHANGED", "fix_receiver_rfc"],
     ["config", "ORIGINAL_CANCELLED_UNCONFIRMED", "held_original_cancelled"],
     ["config", "PAYMENT_FORM_UNKNOWN", "contact_support"],

@@ -7,6 +7,7 @@ import { operationCopy } from "./operationCopy";
 import { progressCopy } from "./progressCopy";
 import { routeCopy } from "./routeCopy";
 import { shellCopy } from "./shellCopy";
+import { stopTimesCopy } from "./stopTimesCopy";
 import { trackingCopy } from "./trackingCopy";
 import { tripOrderCopy } from "./tripOrderCopy";
 
@@ -16,6 +17,7 @@ import { tripOrderCopy } from "./tripOrderCopy";
  */
 export const tripDetailCopy = {
   tracking: trackingCopy,
+  stopTimes: stopTimesCopy,
   operation: operationCopy,
   fleetSnapshot: fleetSnapshotCopy,
   tripOrder: tripOrderCopy,
@@ -38,6 +40,7 @@ export {
   progressCopy,
   routeCopy,
   shellCopy,
+  stopTimesCopy,
   trackingCopy,
   tripOrderCopy,
 };

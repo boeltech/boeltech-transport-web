@@ -3,6 +3,7 @@
  * Un código sin texto propio cae en un mensaje neutro, nunca en Emisor fiscal.
  */
 import {
+  SAAS_CFDI_COMPLEMENT_RECEIVER_DIFFERS_CODE,
   SAAS_CFDI_PAYMENT_TAX_RATE_CODE,
   isPacFechaOutOfRangeMessage,
   isSaasCfdiCancelReview,
@@ -18,6 +19,20 @@ function isPaymentTaxRateRejection(error: SaasCfdiReviewError | null | undefined
     (error?.code ?? "").trim().toLowerCase() === SAAS_CFDI_PAYMENT_TAX_RATE_CODE
   );
 }
+
+export function isSaasCfdiComplementReceiverDiffers(
+  error: SaasCfdiReviewError | null | undefined,
+): boolean {
+  return (error?.code ?? "").trim().toLowerCase() === SAAS_CFDI_COMPLEMENT_RECEIVER_DIFFERS_CODE;
+}
+
+/** Un renglón por idea: quien lo muestra conserva los saltos de línea. */
+const COMPLEMENT_RECEIVER_DIFFERS_TEXT = [
+  "Las facturas de este pago son del mismo RFC, con datos fiscales distintos, y ese RFC ya no es el de la cuenta. No registres el pago otra vez.",
+  "Si el RFC de la cuenta se cambió por error: corrígelo, revisa sus demás datos y reencola el timbrado.",
+  "Si el cliente sí cambió de RFC: no reencoles. Pídele la constancia vigente del RFC de las facturas y avisa al propietario de la consola.",
+].join("\n");
+const COMPLEMENT_DEADLINE_TEXT = "El complemento vence el día 5 del mes siguiente al pago.";
 
 const DOC: Record<
   SaasCfdiDocumentKind,
@@ -61,6 +76,8 @@ export function saasCfdiReviewText(
   documentKind: SaasCfdiDocumentKind,
   error: SaasCfdiReviewError | null | undefined,
   reviewKind?: SaasCfdiReviewKind | null,
+  /** Quien ya muestra la fecha límite exacta no repite la regla del plazo. */
+  showsDeadline = false,
 ): string {
   const doc = DOC[documentKind];
   const code = (error?.code ?? "").trim().toUpperCase();
@@ -71,7 +88,9 @@ export function saasCfdiReviewText(
     case "contact_support":
       return "Falta un dato del cobro que no se corrige desde aquí. Pide a soporte técnico que lo revise.";
     case "fix_receiver_requeue":
-      return "Faltan datos fiscales del cliente.";
+      return isSaasCfdiComplementReceiverDiffers(error)
+        ? [COMPLEMENT_RECEIVER_DIFFERS_TEXT, ...(showsDeadline ? [] : [COMPLEMENT_DEADLINE_TEXT])].join("\n")
+        : "Faltan datos fiscales del cliente.";
     case "fix_receiver_rfc":
       return "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo; se timbra sola únicamente si la factura anterior sigue vigente en el SAT. Si el equivocado era el anterior y el cobro ya está pagado, tu contador cancela la original con motivo 02, espera a que el SAT la muestre cancelada y emite la nueva a mano, con relación 04 a la original. Después, cierra esta sin timbrarla; no cambies el RFC antes de cerrarla. Si el cliente cambió de RFC, la factura anterior era correcta y sigue vigente en el SAT, vuelve a poner el RFC anterior hasta que se cancele. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.";
     case "held_original_cancelled":
@@ -132,7 +151,9 @@ function reviewReason(error: SaasCfdiReviewError): string {
     case "contact_support":
       return "falta un dato del cobro; lo revisa soporte técnico";
     case "fix_receiver_requeue":
-      return "faltan datos fiscales del cliente";
+      return isSaasCfdiComplementReceiverDiffers(error)
+        ? "sus facturas tienen datos fiscales distintos y su RFC ya no es el de la cuenta"
+        : "faltan datos fiscales del cliente";
     case "fix_receiver_rfc":
       return "el RFC de la cuenta no es el de la factura que sustituye";
     case "held_original_cancelled":

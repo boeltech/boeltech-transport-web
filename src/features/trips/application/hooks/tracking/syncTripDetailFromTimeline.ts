@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import {
   CargoStatus,
+  stopsReportTimes,
   TripStatus,
   tripQueryKeys,
   type CargoStatusType,
@@ -24,6 +25,9 @@ export type TripDetailTrackingPatch = {
 /**
  * Parche puntual del detalle tras un evento de seguimiento (campos que el API
  * puede proyectar con retraso respecto al timeline).
+ *
+ * La salida del origen solo se adelanta con una API sin `times`: el despacho la
+ * llenaría con su propia hora y taparía una salida por revisar.
  */
 export function applyTripDetailTrackingPatch(
   queryClient: QueryClient,
@@ -32,6 +36,13 @@ export function applyTripDetailTrackingPatch(
 ): void {
   queryClient.setQueryData<Trip>(tripQueryKeys.detail(tripId), (previous) => {
     if (!previous) return previous;
+    const serverOwnsDeparture =
+      stopsReportTimes(previous.stops) ||
+      stopsReportTimes(
+        queryClient.getQueryData<TrackingTimeline>(
+          tripQueryKeys.timeline(tripId),
+        )?.stops,
+      );
 
     return {
       ...previous,
@@ -39,7 +50,7 @@ export function applyTripDetailTrackingPatch(
       ...(patch.actualArrival !== undefined
         ? { actualArrival: patch.actualArrival }
         : {}),
-      ...(patch.actualDeparture !== undefined
+      ...(patch.actualDeparture !== undefined && !serverOwnsDeparture
         ? { actualDeparture: patch.actualDeparture }
         : {}),
       mileage: {
@@ -84,6 +95,7 @@ export function buildTripDetailPatchFromTrackingEvent(
 /**
  * Fusiona paradas, fechas y odómetro del timeline en la caché del detalle.
  * No escribe `status` (lo controla el GET detail o un patch explícito).
+ * Con `times` se acepta también el vacío del servidor en la salida y la llegada.
  */
 export function applyTimelineToTripDetailCache(
   queryClient: QueryClient,
@@ -92,14 +104,19 @@ export function applyTimelineToTripDetailCache(
 ): void {
   queryClient.setQueryData<Trip>(tripQueryKeys.detail(tripId), (previous) => {
     if (!previous) return previous;
+    const serverTimes = stopsReportTimes(timeline.stops);
 
     return {
       ...previous,
       scheduledDeparture:
         timeline.trip.scheduledDeparture ?? previous.scheduledDeparture,
       scheduledArrival: timeline.trip.scheduledArrival ?? previous.scheduledArrival,
-      actualDeparture: timeline.trip.actualDeparture ?? previous.actualDeparture,
-      actualArrival: timeline.trip.actualArrival ?? previous.actualArrival,
+      actualDeparture:
+        timeline.trip.actualDeparture ??
+        (serverTimes ? null : previous.actualDeparture),
+      actualArrival:
+        timeline.trip.actualArrival ??
+        (serverTimes ? null : previous.actualArrival),
       mileage: {
         start: timeline.trip.startMileage ?? previous.mileage.start,
         end: timeline.trip.endMileage ?? previous.mileage.end,

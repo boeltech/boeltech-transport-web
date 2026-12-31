@@ -3,6 +3,7 @@ import type { TrackingNextActionKind } from "@boeltech/cfdi-domain/reglas/tracki
 import {
   StopType,
   getOrderedStops,
+  hasStopArrived,
   type StopTypeValue,
   type TripStop,
 } from "@features/trips/domain";
@@ -56,7 +57,7 @@ export function findOriginAwaitingArrival(
   stops: readonly TripStop[],
 ): TripStop | undefined {
   const origin = findOriginStop(stops);
-  if (!origin || origin.actualArrival) return undefined;
+  if (!origin || hasStopArrived(origin)) return undefined;
   return origin;
 }
 

@@ -8,6 +8,7 @@
 
 import {
   CargoStatus,
+  hasStopArrived,
   TripStatus,
   type Trip,
   type TripCargo,
@@ -147,7 +148,7 @@ export function buildTripQuickActionsPanel(
     cargoCount: cargos.filter((cargo) => cargo.status !== CargoStatus.CANCELLED)
       .length,
     routeReady: input.routeReady,
-    hasArrival: (trip.stops ?? []).some((stop) => stop.actualArrival != null),
+    hasArrival: (trip.stops ?? []).some(hasStopArrived),
     hasDeliveredCargo: cargos.some(
       (cargo) => cargo.status === CargoStatus.DELIVERED,
     ),

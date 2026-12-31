@@ -10,7 +10,12 @@ import {
   type TrackingStopGatingLike,
   type TripCargoGatingLike,
 } from "@boeltech/cfdi-domain/reglas/tracking-cargo-gating";
-import type { TripCargo, TripStop, TripStatusType } from "@features/trips/domain";
+import {
+  stopTimePresence,
+  type TripCargo,
+  type TripStatusType,
+  type TripStop,
+} from "@features/trips/domain";
 
 type DomainTripStatus = Parameters<typeof domainIsStopVisitActive>[1];
 
@@ -30,8 +35,9 @@ export function mapTripStopToGatingLike(stop: TripStop): TrackingStopGatingLike 
     id: stop.id,
     sequenceOrder: stop.sequenceOrder,
     stopType: normalizeStopTypes(stop.stopType),
-    actualArrival: stop.actualArrival,
-    actualDeparture: stop.actualDeparture,
+    // Presencia: una hora por revisar también hace avanzar la parada.
+    actualArrival: stopTimePresence(stop, "arrival"),
+    actualDeparture: stopTimePresence(stop, "departure"),
   };
 }
 

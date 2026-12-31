@@ -161,6 +161,7 @@ export type {
   TripOpsDaySummary,
   TripOpsDayItem,
   TripOpsDayDelayKind,
+  TripOpsDayTimeSource,
 } from "./entities";
 
 export { CFDI_EMISSION_INTENT_LABELS } from "./entities";
@@ -175,6 +176,29 @@ export type {
   ClonedStopInput,
 } from "./canvas";
 export { mapSnapshotToCreateStops } from "./canvas";
+
+export type {
+  CorrectStopTimeInput,
+  PendingStopTime,
+  ResolveStopTimeReportAction,
+  StopTime,
+  StopTimeConflict,
+  StopTimeConflictReason,
+  StopTimeCorrection,
+  StopTimeKind,
+  StopTimeRef,
+  StopTimeReport,
+  StopTimeReportStatus,
+  StopTimeSource,
+  StopTimes,
+} from "./stopTimes";
+export {
+  hasStopArrived,
+  hasStopDeparted,
+  listPendingStopTimes,
+  stopsReportTimes,
+  stopTimePresence,
+} from "./stopTimes";
 
 export type {
   CloseTrackingIncidentInput,

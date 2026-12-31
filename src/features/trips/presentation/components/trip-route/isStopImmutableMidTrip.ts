@@ -1,4 +1,4 @@
-import { StopStatus, type TripStop } from "@features/trips/domain";
+import { StopStatus, stopTimePresence, type TripStop } from "@features/trips/domain";
 
 export type StopLikeForImmutability = {
   status: string;
@@ -32,7 +32,7 @@ export function isTripStopImmutableMidTrip(stop: TripStop): boolean {
   return isStopImmutableMidTrip({
     status: stop.status,
     stopType: stop.stopType,
-    actualDeparture: stop.actualDeparture,
+    actualDeparture: stopTimePresence(stop, "departure"),
   });
 }
 

@@ -2,11 +2,18 @@
  * Helpers de presentación «Viajes de hoy» (I4 / D33) — sin lógica de contrato.
  */
 
-import type {
-  TripOpsDayDelayKind,
-  TripOpsDayItem,
-  TripOpsDaySummary,
+import {
+  TRIP_STATUS_LABELS,
+  type TripOpsDayDelayKind,
+  type TripOpsDayItem,
+  type TripOpsDaySummary,
 } from "@features/trips/domain";
+import {
+  formatDayMonth,
+  formatTime,
+  toMexicoDayKey,
+} from "@shared/utils/dateUtils";
+import { stopTimesCopy } from "@features/trips/presentation/copy/tripDetail/stopTimesCopy";
 
 export type OpsDayBucketId =
   | "departing"
@@ -89,6 +96,16 @@ export function opsDayBucketLabel(bucket: OpsDayRowBucket): string {
   }
 }
 
+/** «Llegó» solo con la llegada registrada; si no, el estado del viaje. */
+export function opsDayStatusLabel(
+  item: TripOpsDayItem,
+  bucket: OpsDayRowBucket,
+): string {
+  return bucket === "arrived" && !isArrivalRegistered(item)
+    ? TRIP_STATUS_LABELS.completed
+    : opsDayBucketLabel(bucket);
+}
+
 export function opsDayBucketBadgeVariant(
   bucket: OpsDayRowBucket,
 ): "warning" | "neutral" | "info" | "success" {
@@ -103,6 +120,50 @@ export function opsDayBucketBadgeVariant(
       return "success";
     default:
       return "neutral";
+  }
+}
+
+/** Hora de la fila; con fecha si el viaje llegó otro día y se cerró hoy. */
+export function formatOpsDayHour(
+  iso: string | null,
+  bucket: OpsDayRowBucket,
+  todayCdmx: string,
+): string {
+  const time = formatTime(iso);
+  const day = toMexicoDayKey(iso);
+  return bucket === "arrived" && day != null && day !== todayCdmx
+    ? `${formatDayMonth(iso)}, ${time}`
+    : time;
+}
+
+/** Sin el origen (API anterior) se toma como registrada. */
+function isArrivalRegistered({ actualArrivalSource }: TripOpsDayItem): boolean {
+  return (
+    actualArrivalSource === undefined || actualArrivalSource === "registered"
+  );
+}
+
+function resolveArrivedHour(item: TripOpsDayItem): {
+  iso: string | null;
+  hint: string | null;
+} {
+  const { actualArrival, actualArrivalSource, scheduledArrival } = item;
+  if (isArrivalRegistered(item)) {
+    return { iso: actualArrival ?? scheduledArrival, hint: "llegó" };
+  }
+  switch (actualArrivalSource) {
+    case "trip_close":
+      return { iso: actualArrival, hint: stopTimesCopy.tripClose.arrival };
+    case "calculated_at_close":
+      return {
+        iso: actualArrival,
+        hint: stopTimesCopy.calculatedAtClose.arrival,
+      };
+    case "unconfirmed":
+      // La hora que llega es la del cierre, no la del conductor.
+      return { iso: null, hint: stopTimesCopy.unconfirmed("arrival") };
+    default:
+      return { iso: null, hint: null };
   }
 }
 
@@ -125,7 +186,7 @@ export function resolveOpsDayHour(
     return { iso: item.scheduledArrival, hint: "llegada estimada" };
   }
   if (bucket === "arrived") {
-    return { iso: item.actualArrival ?? item.scheduledArrival, hint: "llegó" };
+    return resolveArrivedHour(item);
   }
   return { iso: item.scheduledDeparture, hint: null };
 }

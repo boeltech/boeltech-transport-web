@@ -11,10 +11,7 @@ import {
   parseAmountToCents,
   todayMexicoCity,
 } from "./registerPaymentForm";
-import {
-  opsCollectionsCopy,
-  opsRegisterPaymentCopy as copy,
-} from "./opsCollectionsCopy";
+import { opsRegisterPaymentCopy as copy } from "./opsCollectionsCopy";
 
 const mocks = vi.hoisted(() => ({
   invoices: vi.fn(),
@@ -26,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../application/hooks/usePlatformCollections", () => ({
+  useAccountPaymentPreview: () => ({ data: undefined, isPlaceholderData: false }),
   usePlatformAccountOpenInvoices: (...a: unknown[]) => mocks.invoices(...a),
   useRecordAccountPayment: (opts: { onSuccess?: (r: unknown) => void }) => {
     mocks.mutationOptions = opts;
@@ -237,7 +235,7 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     expect(screen.getByTestId("ops-pay-consequence")).toHaveTextContent("se suspendió por otro motivo");
   });
 
-  it("D4: con un cobro confirming seleccionado advierte el cobro sin confirmar", () => {
+  it("T6: con un cobro confirming seleccionado pide esperar el resultado de la tarjeta", () => {
     setData([
       inv({
         collection: {
@@ -250,9 +248,10 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
       }),
     ]);
     renderSheet({ invoiceIds: ["inv-a"] });
-    expect(screen.getByTestId("ops-pay-confirming")).toHaveTextContent(
-      opsCollectionsCopy.notice.confirmingRegister,
-    );
+    const alert = screen.getByTestId("ops-pay-confirming");
+    expect(within(alert).getByText("Hay un cobro con tarjeta en curso")).toBeInTheDocument();
+    expect(alert).toHaveTextContent("Espera el resultado antes de registrar.");
+    expect(screen.queryByText(/se devuelve completo/)).toBeNull();
   });
 
   it("RP3: con acceso activo no hay casilla", () => {

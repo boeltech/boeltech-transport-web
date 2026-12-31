@@ -85,6 +85,23 @@ describe("StartTripSheet por rol (HS-73)", () => {
     );
   });
 
+  it("en lote: el rechazo de la hora va en su campo y los avisos se muestran", () => {
+    show(false);
+    const message = "La hora no puede ser futura. Escribe la hora en que ocurrió.";
+    act(() => mocks.batch?.onError(new ApiError(message, 400, "TRIP_TIME_IN_FUTURE")));
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(mocks.toast).not.toHaveBeenCalled();
+
+    const warning = "Es anterior a las cargas (07:10).";
+    act(() =>
+      mocks.batch?.onSuccess({
+        items: [],
+        warnings: [{ code: "TIME_BEFORE_CARGO", message: warning }],
+      }),
+    );
+    expect(mocks.toast).toHaveBeenLastCalledWith({ title: warning, variant: "warning" });
+  });
+
   it("oficina: conserva «Despachar…» y el motivo sin agregados", () => {
     show(false);
     expect(mocks.useDriver).toHaveBeenCalledWith("d1", { enabled: true });

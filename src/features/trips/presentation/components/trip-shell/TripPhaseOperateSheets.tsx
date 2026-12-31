@@ -221,6 +221,7 @@ export function TripPhaseOperateSheets({
         mode="arrival"
         stop={nextStopForArrival ?? null}
         displayOrder={nextArrivalOrder}
+        orderedStops={orderedStops}
         open={arrivalOpen}
         onOpenChange={closeAll}
       />

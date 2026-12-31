@@ -10,6 +10,15 @@ import {
   type TripCargo,
   type TripStop,
 } from "@features/trips/domain";
+import { mapApiStop } from "@features/trips/infrastructure/api/mappers";
+import type { ApiStopTimes } from "@features/trips/infrastructure/api/stop-times-mappers";
+import {
+  apiStop,
+  EMPTY_TIME,
+  mx,
+  pendingReport,
+  registeredTime,
+} from "@features/trips/test/stopTimesFixture";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { CargoFiscalCorrectionSheet } from "./CargoFiscalCorrectionSheet";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
@@ -279,6 +288,67 @@ describe("CargoFiscalCorrectionSheet", () => {
     expect(
       screen.queryByLabelText(copy.whereSection.pickupLabel),
     ).not.toBeInTheDocument();
+  });
+
+  describe("hora de la entrega con `times`", () => {
+    const departure = registeredTime("10:40", "Irene Salas");
+    const renderDelivery = (times: ApiStopTimes) => {
+      renderSheet({
+        stops: [
+          pickupA,
+          mapApiStop(
+            apiStop({
+              id: "delivery-t",
+              sequence_order: 2,
+              stop_type: ["delivery"],
+              location_name: "Bodega Lindero",
+              status: "completed",
+              times,
+            }),
+          ),
+        ],
+      });
+      return screen.getByText(/Bodega Lindero/).textContent;
+    };
+
+    it("registrada: se muestra", () => {
+      expect(
+        renderDelivery({
+          arrival: registeredTime("10:15", "Irene Salas"),
+          departure,
+        }),
+      ).toMatch(/Bodega Lindero · .*10:15/);
+    });
+
+    it.each([
+      ["por revisar", { ...EMPTY_TIME, report: pendingReport() }],
+      [
+        "calculada",
+        {
+          ...EMPTY_TIME,
+          at: mx("10:15"),
+          source: "calculated_at_close" as const,
+        },
+      ],
+      [
+        "del cierre",
+        { ...EMPTY_TIME, at: mx("10:15"), source: "trip_close" as const },
+      ],
+    ])("%s: ni esa hora ni la salida en su lugar", (_name, arrival) => {
+      expect(renderDelivery({ arrival, departure })).toMatch(
+        /Bodega Lindero$/,
+      );
+    });
+
+    it("sin `times`: usa la otra hora de la parada, como antes", () => {
+      renderSheet({
+        stops: [
+          pickupA,
+          { ...deliveryB, actualDeparture: new Date(mx("10:40")) },
+        ],
+      });
+      expect(screen.getByText(/Cliente Oriente/)).toHaveTextContent(/10:40/);
+    });
   });
 
   it("alta con varias paradas: selectores de recogida y entrega", () => {

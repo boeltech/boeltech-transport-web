@@ -3,14 +3,12 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
-import {
-  tripQueryKeys,
-  type TrackingEvent,
-} from "@features/trips/domain";
+import { tripQueryKeys } from "@features/trips/domain";
 import { trackingRepository } from "@features/trips/infrastructure";
 
 import { invalidateTripAssignmentResources } from "./invalidateTripAssignmentResources";
 import { refetchTripTrackingViews } from "../tracking/syncTripDetailFromTimeline";
+import type { RegisterTrackingEventResult } from "../tracking/useRegisterTrackingEvent";
 
 export interface DepartOriginVariables {
   tripId: string;
@@ -25,7 +23,11 @@ export interface DepartOriginVariables {
  * Emite trip_departed (salida fiscal de origen) tras llegada y carga en origen.
  */
 export function useDepartOrigin(
-  options?: UseMutationOptions<TrackingEvent, Error, DepartOriginVariables>,
+  options?: UseMutationOptions<
+    RegisterTrackingEventResult,
+    Error,
+    DepartOriginVariables
+  >,
 ) {
   const queryClient = useQueryClient();
 
@@ -47,7 +49,10 @@ export function useDepartOrigin(
         idempotencyKey,
         capturedVia: "web",
       });
-      return result.data;
+      return {
+        event: result.data,
+        ...(result.warnings ? { warnings: result.warnings } : {}),
+      };
     },
     ...options,
     onSuccess: async (data, variables, onMutateResult, context) => {
