@@ -303,12 +303,39 @@ describe("corregir y resolver", () => {
       });
       throw new ApiError(message, 409, "TRIP_TIME_CHANGED");
     });
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
     await user.click(sheet().getByRole("button", { name: "Guardar corrección" }));
     expect(await sheet().findByRole("alert")).toHaveTextContent(message);
+    // Lo último que se trae a la vista es el aviso, no el campo.
+    expect(scrollIntoView.mock.contexts.at(-1)).toContainElement(
+      sheet().getByRole("alert"),
+    );
+    Element.prototype.scrollIntoView = original;
     await waitFor(() =>
       expect(sheet().getByText(/, por Tomás Vega/)).toHaveTextContent("09:10"),
     );
     expect(sheet().getByLabelText("Hora", { selector: "input" })).toHaveValue("09:05");
+    expect(sheet().getByLabelText("Motivo")).toHaveValue("Se capturó tarde");
+  });
+
+  it.each([
+    ["sin conexión", 0, "Error de conexión."],
+    ["falla del servidor", 503, "Error interno"],
+  ])("%s: dice que se puede intentar de nuevo", async (_name, status, raw) => {
+    const user = userEvent.setup();
+    await renderTab();
+    await user.click(link("Corregir hora de llegada a Bodega Lindero"));
+    setClock("09:05");
+    await user.type(sheet().getByLabelText("Motivo"), "Se capturó tarde");
+    api.post.mockImplementationOnce(async () => {
+      throw new ApiError(raw, status, "X");
+    });
+    await user.click(sheet().getByRole("button", { name: "Guardar corrección" }));
+    expect(await sheet().findByRole("alert")).toHaveTextContent(
+      "No se pudo guardar la hora. Inténtalo de nuevo.",
+    );
     expect(sheet().getByLabelText("Motivo")).toHaveValue("Se capturó tarde");
   });
 
@@ -344,7 +371,8 @@ describe("corregir y resolver", () => {
         arrival: {
           ...EMPTY_TIME,
           report: pendingReport({
-            can_accept: true,
+            // Así lo manda la API: timbrando niega las dos.
+            can_accept: false,
             can_resolve: false,
             conflict: null,
             correction: apiCorrection({
@@ -361,6 +389,35 @@ describe("corregir y resolver", () => {
     const use = sheet().getByRole("button", { name: "Usar 10:15" });
     expect(use).toBeDisabled();
     expect(use).toHaveAccessibleDescription("Espera a que termine el timbrado.");
+  });
+
+  it("timbrando, la repetida se puede revisar y «Dejar» queda explicado", async () => {
+    const user = userEvent.setup();
+    const { second } = inRouteTimes();
+    setTimes({
+      second: {
+        ...second,
+        arrival: registeredTime("09:25", "Irene Salas", {
+          correction: apiCorrection({
+            allowed: false,
+            blocked_reason: "stamping",
+          }),
+          report: pendingReport({
+            id: REPORT_IDS.repeated,
+            status: "repeated",
+            reported_at: mx("09:05"),
+            conflict: null,
+            can_resolve: false,
+            correction: null,
+          }),
+        }),
+      },
+    });
+    await renderTab();
+    await user.click(link("Revisar hora de llegada a Bodega Lindero"));
+    const keep = sheet().getByRole("button", { name: "Dejar 09:25" });
+    expect(keep).toBeDisabled();
+    expect(keep).toHaveAccessibleDescription("Espera a que termine el timbrado.");
   });
 
   it("con el teclado del celular abierto, la hoja ocupa solo lo visible", async () => {

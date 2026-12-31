@@ -83,7 +83,14 @@ function resolveCurrentTime(
 
 type FormErrors = { time?: string; reason?: string; form?: string };
 
+/** El aviso general va arriba: se muestra al aparecer, aunque la hoja esté desplazada. */
+const revealNotice = (node: HTMLElement | null) =>
+  node?.scrollIntoView?.({ block: "nearest" });
+
 function resolveSaveErrors(error: unknown): FormErrors {
+  if (isApiError(error) && (error.status === 0 || error.status >= 500)) {
+    return { form: copy.saveRetry };
+  }
   const message = getErrorMessage(error);
   if (isApiError(error) && error.status === 400) {
     if (error.code?.startsWith("TRIP_TIME_")) return { time: message };
@@ -126,10 +133,11 @@ export function CorrectStopTimeSheet({
   const visibleArea = useVisibleSheetArea();
   const visibleHeight = visibleArea?.height;
 
-  // Al abrirse el teclado o salir un error, el campo queda sobre los botones.
+  // Al abrirse el teclado o salir un error de campo, el campo queda sobre los
+  // botones. Un error general no lo mueve: taparía su propio aviso.
   useEffect(() => {
     revealFocusedField(bodyRef.current);
-  }, [visibleHeight, errors]);
+  }, [visibleHeight, errors.time, errors.reason]);
 
   const stopIndex = stops.findIndex((stop) => stop.id === target.stopId);
   const stop = stops[stopIndex];
@@ -236,15 +244,19 @@ export function CorrectStopTimeSheet({
           </p>
 
           {formError ? (
-            <StopTimeNotice role="alert" className="text-sm">
-              {formError}
-            </StopTimeNotice>
+            <div ref={revealNotice}>
+              <StopTimeNotice role="alert" className="text-sm">
+                {formError}
+              </StopTimeNotice>
+            </div>
           ) : null}
 
           <div className="space-y-2" data-sheet-field="">
             <Label htmlFor={TIME_FIELD_ID}>{copy.timeLabel}</Label>
             <DateTimeField
               id={TIME_FIELD_ID}
+              // Menos de 16 px hace que iPhone acerque la pantalla al enfocar.
+              className="max-sm:[&_input]:text-base"
               value={correctedAt}
               onChange={(next) => {
                 setCorrectedAt(next);

@@ -124,6 +124,8 @@ export function ReviewStopTimeSheet({
   const stamping =
     (isRepeated ? shown.correction : correction)?.blockedReason === "stamping";
 
+  // Timbrando, la API niega `can_accept`: «Usar» se muestra deshabilitado y explicado.
+  const showsUse = report.canAccept || (stamping && !isRepeated && !conflict);
   const blockedBy = stamping ? STOP_TIME_STAMPING_ID : undefined;
 
   const handleResolve = async (action: ResolveStopTimeReportAction) => {
@@ -214,7 +216,7 @@ export function ReviewStopTimeSheet({
                 )}.`}
               </span>
             </p>
-          ) : report.canAccept ? (
+          ) : showsUse ? (
             <p className="flex items-center gap-2 text-sm" role="status">
               <CheckCircle2
                 className="h-4 w-4 shrink-0 text-success"
@@ -301,10 +303,10 @@ export function ReviewStopTimeSheet({
           ) : (
             <>
               {cancelButton}
-              {report.canAccept ? (
+              {showsUse ? (
                 <Button
                   className={STOP_TIME_SHEET_BUTTON_CLASS}
-                  disabled={saving || !report.canResolve}
+                  disabled={saving || !report.canResolve || !report.canAccept}
                   aria-describedby={blockedBy}
                   onClick={() => void handleResolve("accept")}
                 >

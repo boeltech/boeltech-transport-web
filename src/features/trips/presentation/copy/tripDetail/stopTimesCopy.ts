@@ -62,6 +62,7 @@ export const stopTimesCopy = {
     "La Carta Porte conserva la hora con la que se timbró. Consulta a tu contador si debes sustituirla.",
   stamping: "Espera a que termine el timbrado.",
   timeChanged: "Esta hora cambió mientras la corregías. Revísala de nuevo.",
+  saveRetry: "No se pudo guardar la hora. Inténtalo de nuevo.",
   tripNotOpen: "Solo se corrigen horas de viajes en curso.",
   reasonTooShort: "El motivo debe tener al menos 5 caracteres.",
   timeRequired: "Escribe la hora correcta.",

@@ -351,15 +351,27 @@ export function getStopTimeDisplayRows(
     ];
   }
 
+  const arrivalRow: StopTimeDisplayRow = fromSource("arrival") ?? {
+    kind: "arrival",
+    label: stop.actualArrival
+      ? copy.label.actualArrival
+      : copy.label.estimatedArrivalWaypoint,
+    value: formatStopTimeForDisplay(stop.actualArrival ?? stop.estimatedArrival),
+  };
+  const departureBySource = fromSource("departure");
+  // Con `times`, una salida sin hora ni estimada no se anuncia, igual que en Paradas.
+  if (
+    stop.times &&
+    !departureBySource &&
+    !stop.actualDeparture &&
+    !stop.estimatedDeparture
+  ) {
+    return [arrivalRow];
+  }
+
   return [
-    fromSource("arrival") ?? {
-      kind: "arrival",
-      label: stop.actualArrival
-        ? copy.label.actualArrival
-        : copy.label.estimatedArrivalWaypoint,
-      value: formatStopTimeForDisplay(stop.actualArrival ?? stop.estimatedArrival),
-    },
-    fromSource("departure") ?? {
+    arrivalRow,
+    departureBySource ?? {
       kind: "departure",
       label: stop.actualDeparture
         ? copy.label.actualDeparture

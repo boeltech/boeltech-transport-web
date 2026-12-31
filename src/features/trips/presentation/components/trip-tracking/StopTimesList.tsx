@@ -88,7 +88,16 @@ export function StopTimesList({
   const renderReviewLink = (kind: StopTimeKind, time: StopTime) => {
     const { report } = time;
     const reportId = report?.id;
-    if (!onReview || !reportId || !(report.canResolve || report.correction)) {
+    // Repetida: mientras se timbra no se puede resolver, y la hoja lo explica.
+    const waitsStamping =
+      viewer === "office" &&
+      report?.status === "repeated" &&
+      time.correction?.blockedReason === "stamping";
+    if (
+      !onReview ||
+      !reportId ||
+      !(report.canResolve || report.correction || waitsStamping)
+    ) {
       return null;
     }
     return (

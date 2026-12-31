@@ -179,6 +179,23 @@ describe("origen de la hora", () => {
   });
 });
 
+describe("Ruta, escala sin salida", () => {
+  const kinds = (stop: ReturnType<typeof stopWith>) =>
+    getStopTimeDisplayRows(stop, "waypoint").map((row) => row.kind);
+
+  it("con times omite la salida sin hora; sin times queda como antes", () => {
+    const stop = stopWith({ arrival: registeredTime("09:25", "Irene") });
+    expect(kinds(stop)).toEqual(["arrival"]);
+    expect(kinds({ ...stop, times: undefined })).toEqual(["arrival", "departure"]);
+    expect(
+      kinds({ ...stop, estimatedDeparture: new Date(mx("10:30")) }),
+    ).toEqual(["arrival", "departure"]);
+    expect(
+      kinds(stopWith({ departure: registeredTime("10:30", "Irene") })),
+    ).toEqual(["arrival", "departure"]);
+  });
+});
+
 describe("salida del origen: la hora del despacho no se toma como real", () => {
   const times = inRouteTimes();
   times.origin = {
