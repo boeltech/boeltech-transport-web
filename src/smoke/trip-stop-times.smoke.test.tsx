@@ -334,7 +334,7 @@ describe("corregir y resolver", () => {
     });
     await user.click(sheet().getByRole("button", { name: "Guardar corrección" }));
     expect(await sheet().findByRole("alert")).toHaveTextContent(
-      "No se pudo guardar la hora. Inténtalo de nuevo.",
+      "No se pudo guardar la hora. Intenta de nuevo.",
     );
     expect(sheet().getByLabelText("Motivo")).toHaveValue("Se capturó tarde");
   });
