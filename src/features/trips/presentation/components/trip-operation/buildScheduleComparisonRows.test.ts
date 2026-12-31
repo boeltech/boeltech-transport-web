@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { TripStatus, type Trip } from "@features/trips/domain";
-import { mapApiStop } from "@features/trips/infrastructure/api/mappers";
 import type { ApiStopTime } from "@features/trips/infrastructure/api/stop-times-mappers";
 import {
-  apiStops,
   EMPTY_TIME,
-  inRouteTimes,
-  mx,
   pendingReport,
   registeredTime,
 } from "@features/trips/test/stopTimesFixture";
+import {
+  atClose,
+  closedTripFields,
+  switchOffClosedFields,
+} from "@features/trips/test/closedTripFixture";
 
 import {
   buildScheduleComparisonRows,
@@ -32,34 +33,9 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
   } as Trip;
 }
 
-/** Viaje cerrado a las 18:30; la hora del viaje es la del cierre. */
-function closedTrip(
-  arrival: ApiStopTime,
-  departure: ApiStopTime = registeredTime("07:30", "Tomás Vega"),
-): Trip {
-  const times = inRouteTimes();
-  return makeTrip({
-    status: TripStatus.COMPLETED,
-    scheduledDeparture: new Date(mx("07:00")),
-    scheduledArrival: new Date(mx("15:20")),
-    actualDeparture: new Date(mx("07:10")),
-    actualArrival: new Date(mx("18:30")),
-    stops: apiStops(
-      {
-        ...times,
-        origin: { ...times.origin, departure },
-        destination: { arrival, departure: EMPTY_TIME },
-      },
-      "completed",
-    ).map(mapApiStop),
-  });
-}
-
-const atClose = (source: ApiStopTime["source"]): ApiStopTime => ({
-  ...EMPTY_TIME,
-  at: mx("18:30"),
-  source,
-});
+const closedTrip = (...times: Parameters<typeof closedTripFields>) =>
+  makeTrip(closedTripFields(...times));
+const switchOffClosedTrip = () => makeTrip(switchOffClosedFields());
 
 describe("con el origen de la hora", () => {
   it("registrada: usa la de la parada, con diferencia y duración", () => {
@@ -72,8 +48,30 @@ describe("con el origen de la hora", () => {
     expect(buildScheduleFooterText(trip)).toMatch(/Duración.* 8 h/);
   });
 
+  it("del cierre: conserva la etiqueta y calcula, como antes", () => {
+    const trip = closedTrip(atClose("trip_close"));
+    const arrival = buildScheduleComparisonRows(trip)[1];
+    expect(arrival.actualSource).toBe("Hora del cierre");
+    expect(arrival.actual).toBe("12 ene 2027, 18:30");
+    expect(arrival.difference).toMatch(/3 h 10 min después/);
+    expect(buildScheduleFooterText(trip)).toMatch(/Duración.* 11 h/);
+  });
+
+  it("cerrado con el interruptor apagado: sin horas por revisar, igual que del cierre", () => {
+    const trip = switchOffClosedTrip();
+    const [departure, arrival] = buildScheduleComparisonRows(trip);
+    expect(departure).toMatchObject({
+      actualSource: null,
+      difference: "30 min después",
+    });
+    expect(arrival).toMatchObject({
+      actualSource: "Hora del cierre",
+      difference: "3 h 10 min después",
+    });
+    expect(buildScheduleFooterText(trip)).toMatch(/Duración.* 11 h/);
+  });
+
   it.each([
-    ["del cierre", atClose("trip_close"), /^Hora del cierre 12 ene 2027, 18:30$/],
     [
       "calculada",
       atClose("calculated_at_close"),
@@ -98,7 +96,7 @@ describe("con el origen de la hora", () => {
       /^Llegada por confirmar$/,
     ],
     ["sin hora", EMPTY_TIME, /^—$/],
-  ])("llegada %s: no pasa por real", (_name, time, expected) => {
+  ])("llegada %s: no se calcula", (_name, time, expected) => {
     const trip = closedTrip(time);
     const arrival = buildScheduleComparisonRows(trip)[1];
     expect(

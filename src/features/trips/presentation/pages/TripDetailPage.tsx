@@ -65,7 +65,6 @@ import {
   useTripExpensesSummary,
   useTripRevenueSplit,
   calculateDistance,
-  calculateTripDuration,
   formatDuration,
 } from "@features/trips";
 import {
@@ -122,6 +121,7 @@ import { tripHasInferredReturnStop } from "../components/trip-tracking/planRetur
 import { buildRegisterCollectionPath } from "@features/finance/application";
 import { tripFiscalCopy } from "../copy/tripFiscalCopy";
 import { buildTripJourneyStripModel } from "../helpers/buildTripJourneyStripModel";
+import { resolveTripDurationHours } from "../helpers/tripActualTime";
 import { canShowSinCfdiRegisterCashCta } from "../utils/tripSinCfdiCashGating";
 import {
   formatTripLateDelayChip,
@@ -1427,7 +1427,7 @@ export function TripDetailPage() {
   const resolvedDisplayStatus: TripStatusType = trip.status;
   const tripForMetrics = routeDetail?.trip ?? trip;
   const distance = calculateDistance(tripForMetrics.mileage);
-  const duration = calculateTripDuration(tripForMetrics);
+  const duration = resolveTripDurationHours(tripForMetrics);
 
   const usesLiveCargos =
     fetchCargos ||

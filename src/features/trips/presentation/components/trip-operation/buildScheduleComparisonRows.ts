@@ -1,15 +1,11 @@
-import {
-  getOrderedStops,
-  type StopTimeKind,
-  type Trip,
-} from "@features/trips/domain";
+import type { Trip } from "@features/trips/domain";
 import { toUtcIsoInstantForParse } from "@shared/utils/dateUtils";
 
 import { operationCopy } from "../../copy";
 import {
-  resolveStopTimeDisplay,
-  stopTimeSourceLabel,
-} from "../../helpers/stopTimeDisplay";
+  resolveTripActualTime,
+  type TripActualTime,
+} from "../../helpers/tripActualTime";
 
 const copy = operationCopy.scheduleTable;
 const empty = operationCopy.state.emptyDash;
@@ -83,46 +79,15 @@ export function formatTripDuration(
   return formatDurationLabel(diffMin);
 }
 
-/**
- * Salida del origen o llegada al destino. `at` solo trae la hora registrada:
- * con otra, `source` dice de dónde salió y no se compara con el plan.
- * Sin `times`, la del viaje.
- */
-function resolveActualTime(
-  trip: Trip,
-  kind: StopTimeKind,
-): {
-  at: Date | null;
-  label: string;
-  source: string | null;
-  fromStop: boolean;
-} {
-  const stops = getOrderedStops(trip.stops ?? []);
-  const stop = kind === "departure" ? stops[0] : stops.at(-1);
-  const time = stop ? resolveStopTimeDisplay(stop, kind) : null;
-  if (time && time.state !== "registered" && time.state !== "none") {
-    const source = stopTimeSourceLabel(time.state, kind);
-    return {
-      at: null,
-      label: time.at ? formatScheduleDateTime(time.at.toISOString()) : source,
-      source: time.at ? source : null,
-      fromStop: true,
-    };
-  }
-  const tripAt =
-    kind === "departure" ? trip.actualDeparture : trip.actualArrival;
-  const at = time ? time.at : (tripAt ?? null);
-  return {
-    at,
-    label: formatScheduleDateTime(at?.toISOString()),
-    source: null,
-    fromStop: time != null,
-  };
+function actualTimeLabel({ shownAt, source }: TripActualTime): string {
+  return !shownAt && source
+    ? source
+    : formatScheduleDateTime(shownAt?.toISOString());
 }
 
 export function buildScheduleComparisonRows(trip: Trip): ScheduleComparisonRow[] {
-  const departure = resolveActualTime(trip, "departure");
-  const arrival = resolveActualTime(trip, "arrival");
+  const departure = resolveTripActualTime(trip, "departure");
+  const arrival = resolveTripActualTime(trip, "arrival");
   return [
     {
       id: "departure",
@@ -130,8 +95,8 @@ export function buildScheduleComparisonRows(trip: Trip): ScheduleComparisonRow[]
       scheduled: trip.scheduledDeparture
         ? formatScheduleDateTime(trip.scheduledDeparture.toISOString())
         : empty,
-      actual: departure.label,
-      actualSource: departure.source,
+      actual: actualTimeLabel(departure),
+      actualSource: departure.shownAt ? departure.source : null,
       difference: formatScheduleDifference(
         trip.scheduledDeparture,
         departure.at,
@@ -144,8 +109,8 @@ export function buildScheduleComparisonRows(trip: Trip): ScheduleComparisonRow[]
       scheduled: trip.scheduledArrival
         ? formatScheduleDateTime(trip.scheduledArrival.toISOString())
         : empty,
-      actual: arrival.label,
-      actualSource: arrival.source,
+      actual: actualTimeLabel(arrival),
+      actualSource: arrival.shownAt ? arrival.source : null,
       difference: formatScheduleDifference(trip.scheduledArrival, arrival.at),
       mileageKm: formatOdometerKm(trip.mileage.end),
     },
@@ -163,10 +128,10 @@ export function buildScheduleFooterText(trip: Trip): string | null {
     trip.totalDistRec != null && trip.totalDistRec > 0
       ? `${Math.round(trip.totalDistRec).toLocaleString("es-MX")} km`
       : null;
-  const departure = resolveActualTime(trip, "departure");
+  const departure = resolveTripActualTime(trip, "departure");
   const duration = formatTripDuration(
     departure.at ?? (departure.fromStop ? null : trip.scheduledDeparture),
-    resolveActualTime(trip, "arrival").at,
+    resolveTripActualTime(trip, "arrival").at,
   );
   if (!actualKm && !planned && !duration) return null;
   return copy.footer({ actualKm, plannedKm: planned, duration });

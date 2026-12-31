@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { TripStatus } from "@features/trips/domain";
+import { TripStatus, type Trip } from "@features/trips/domain";
+import {
+  atClose,
+  closedTripFields,
+  switchOffClosedFields,
+} from "@features/trips/test/closedTripFixture";
+import {
+  EMPTY_TIME,
+  pendingReport,
+  registeredTime,
+} from "@features/trips/test/stopTimesFixture";
 
 import { buildTripJourneyStripModel } from "./buildTripJourneyStripModel";
+import { resolveTripDurationHours } from "./tripActualTime";
 
 function makeTrip(overrides: Record<string, unknown> = {}) {
   const scheduledDeparture = new Date("2026-11-14T14:00:00.000Z");
@@ -165,5 +176,110 @@ describe("buildTripJourneyStripModel", () => {
     const rate = model.facts.find((f) => f.id === "rate");
     expect(rate?.detail).toBe("Anticipo registrado");
     expect(rate?.detail).not.toMatch(/Falta cobrar/);
+  });
+});
+
+describe("origen de la hora en el encabezado", () => {
+  /** Como lo arma la página: la duración sale del mismo viaje. */
+  function closedFacts(fields: Partial<Trip>) {
+    const trip = makeTrip(fields as Record<string, unknown>) as Trip;
+    const hours = resolveTripDurationHours(trip);
+    const model = buildTripJourneyStripModel({
+      trip,
+      status: trip.status,
+      orderedStops: trip.stops ?? [],
+      cargoCount: 1,
+      distanceKm: null,
+      durationLabel: hours ? `${hours} hrs` : null,
+      nowMs: Date.parse("2027-01-13T12:00:00.000Z"),
+    });
+    const fact = (id: string) => model.facts.find((f) => f.id === id)!;
+    return { model, fact };
+  }
+
+  it("registrada: hora, diferencia y duración", () => {
+    const { fact } = closedFacts(
+      closedTripFields(registeredTime("15:30", "Irene Salas")),
+    );
+    expect(fact("arrival")).toMatchObject({
+      label: "Llegada",
+      value: "12 ene, 15:30",
+      source: null,
+      detail: "10 min después",
+    });
+    expect(fact("route").detail).toMatch(/^8 hrs · /);
+  });
+
+  it.each([
+    ["del cierre", closedTripFields(atClose("trip_close"))],
+    ["cerrado con el interruptor apagado", switchOffClosedFields()],
+  ])("%s: etiqueta, diferencia y duración", (_name, fields) => {
+    const { fact } = closedFacts(fields);
+    expect(fact("departure")).toMatchObject({
+      value: "12 ene, 07:30",
+      source: null,
+      detail: "Programada 07:00",
+    });
+    expect(fact("arrival")).toMatchObject({
+      value: "12 ene, 18:30",
+      source: "Hora del cierre",
+      detail: "190 min después",
+    });
+    expect(fact("route").detail).toMatch(/^11 hrs · /);
+  });
+
+  it.each([
+    [
+      "sin confirmar",
+      {
+        ...atClose("trip_close"),
+        report: pendingReport({ status: "unconfirmed" }),
+      },
+      "12 ene, 10:15",
+      "Llegada sin confirmar",
+    ],
+    [
+      "calculada",
+      atClose("calculated_at_close"),
+      "12 ene, 18:30",
+      "Calculada al cerrar",
+    ],
+    [
+      "por revisar",
+      { ...EMPTY_TIME, report: pendingReport() },
+      "12 ene, 10:15",
+      "Llegada por revisar",
+    ],
+  ])("%s: etiqueta, sin diferencia ni duración", (_name, time, value, source) => {
+    const { fact } = closedFacts(closedTripFields(time));
+    expect(fact("arrival")).toMatchObject({ value, source, detail: null });
+    expect(fact("route").detail).not.toMatch(/hrs/);
+  });
+
+  it("salida del origen sin registrar: programada, no la del viaje", () => {
+    const { fact, model } = closedFacts(
+      closedTripFields(registeredTime("15:30", "Irene Salas"), EMPTY_TIME),
+    );
+    expect(fact("departure")).toMatchObject({
+      value: "12 ene, 07:00",
+      detail: "Programada",
+    });
+    expect(fact("route").detail).not.toMatch(/hrs/);
+    expect(model.phases.find((p) => p.id === "in_progress")?.detail).toBeNull();
+  });
+
+  it("sin `times`: las horas del viaje, como antes", () => {
+    const fields = closedTripFields(atClose("trip_close"));
+    const { fact } = closedFacts({
+      ...fields,
+      stops: fields.stops?.map((stop) => ({ ...stop, times: undefined })),
+    });
+    expect(fact("departure").value).toBe("12 ene, 07:10");
+    expect(fact("arrival")).toMatchObject({
+      value: "12 ene, 18:30",
+      source: null,
+      detail: "190 min después",
+    });
+    expect(fact("route").detail).toMatch(/hrs/);
   });
 });

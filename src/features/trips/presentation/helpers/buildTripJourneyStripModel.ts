@@ -14,6 +14,7 @@ import {
 } from "@features/trips/domain";
 
 import { billingCopy } from "../copy/tripDetail/billingCopy";
+import { resolveTripActualTime } from "./tripActualTime";
 
 export type TripJourneyPhaseId =
   | "draft"
@@ -39,6 +40,8 @@ export type TripJourneyFact = {
   readonly id: string;
   readonly label: string;
   readonly value: string;
+  /** De dónde salió la hora, si no es la registrada: «Hora del cierre». */
+  readonly source?: string | null;
   readonly detail: string | null;
   readonly tone: TripJourneyFactTone;
 };
@@ -135,7 +138,7 @@ function phaseDetail(
 
   if (id === "in_progress") {
     const started =
-      trip.actualDeparture ??
+      resolveTripActualTime({ ...trip, stops: orderedStops }, "departure").at ??
       historyAt(trip.statusHistory, TripStatus.IN_PROGRESS)?.changedAt;
     const arrivedCount = orderedStops.filter(
       (s) =>
@@ -262,11 +265,13 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
   } = input;
 
   const scheduledDep = trip.scheduledDeparture;
-  const actualDep = trip.actualDeparture;
+  const tripWithStops = { ...trip, stops: orderedStops };
+  const departure = resolveTripActualTime(tripWithStops, "departure");
+  const arrival = resolveTripActualTime(tripWithStops, "arrival");
   const scheduledArr = trip.scheduledArrival;
-  const actualArr = trip.actualArrival;
 
-  const departed = Boolean(actualDep);
+  const departed = Boolean(departure.shownAt || departure.source);
+  const arrived = Boolean(arrival.shownAt || arrival.source);
   const departureOverdue =
     status === TripStatus.SCHEDULED &&
     scheduledDep != null &&
@@ -277,7 +282,7 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
     (status === TripStatus.SCHEDULED || status === TripStatus.IN_PROGRESS) &&
     scheduledArr != null &&
     scheduledArr.getTime() < nowMs &&
-    !actualArr;
+    !arrived;
 
   // ── Salida ──────────────────────────────────────────────────────────────
   let departureValue = "—";
@@ -287,8 +292,10 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
   if (status === TripStatus.CANCELLED && !departed) {
     departureValue = scheduledDep ? formatDayMonthTime(scheduledDep) : "—";
     departureDetail = "No se realizó";
-  } else if (departed && actualDep) {
-    departureValue = formatDayMonthTime(actualDep);
+  } else if (departed) {
+    departureValue = departure.shownAt
+      ? formatDayMonthTime(departure.shownAt)
+      : "—";
     departureDetail = scheduledDep
       ? `Programada ${formatTimeOnly(scheduledDep)}`
       : null;
@@ -304,7 +311,7 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
 
   // ── Llegada ─────────────────────────────────────────────────────────────
   const arrivalLabel =
-    status === TripStatus.COMPLETED || actualArr
+    status === TripStatus.COMPLETED || arrived
       ? "Llegada"
       : "Llegada estimada";
   let arrivalValue = "—";
@@ -315,14 +322,14 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
     arrivalValue = "Falta";
     arrivalDetail = "Se pide al confirmar";
     arrivalTone = "missing";
-  } else if (status === TripStatus.CANCELLED && !actualArr) {
+  } else if (status === TripStatus.CANCELLED && !arrived) {
     arrivalValue = scheduledArr ? formatDayMonthTime(scheduledArr) : "—";
     arrivalDetail = "No se realizó";
-  } else if (actualArr) {
-    arrivalValue = formatDayMonthTime(actualArr);
-    if (scheduledArr) {
+  } else if (arrived) {
+    arrivalValue = arrival.shownAt ? formatDayMonthTime(arrival.shownAt) : "—";
+    if (scheduledArr && arrival.at) {
       const deltaMin = Math.round(
-        (actualArr.getTime() - scheduledArr.getTime()) / 60_000,
+        (arrival.at.getTime() - scheduledArr.getTime()) / 60_000,
       );
       if (deltaMin === 0) arrivalDetail = "A tiempo";
       else if (deltaMin < 0) arrivalDetail = `${Math.abs(deltaMin)} min antes`;
@@ -473,6 +480,7 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
       id: "departure",
       label: "Salida",
       value: departureValue,
+      source: departure.source,
       detail: departureDetail,
       tone: departureTone,
     },
@@ -480,6 +488,7 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
       id: "arrival",
       label: arrivalLabel,
       value: arrivalValue,
+      source: arrival.source,
       detail: arrivalDetail,
       tone: arrivalTone,
     },
