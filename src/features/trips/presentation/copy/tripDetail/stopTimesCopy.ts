@@ -65,7 +65,7 @@ export const stopTimesCopy = {
   saveRetry: "No se pudo guardar la hora. Inténtalo de nuevo.",
   tripNotOpen: "Solo se corrigen horas de viajes en curso.",
   reasonTooShort: "El motivo debe tener al menos 5 caracteres.",
-  timeRequired: "Escribe la hora correcta.",
+  timeRequired: "Indica la fecha y hora.",
   stopEyebrow: (place: string, order: number, total: number) =>
     `${place} · parada ${order} de ${total}`,
   correctTitle: (kind: StopTimeKind, place: string) =>
