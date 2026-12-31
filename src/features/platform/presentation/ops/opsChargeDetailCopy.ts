@@ -97,6 +97,11 @@ export type ChargeDocumentState = {
   attention: boolean;
 };
 
+/** Por qué está retenido. No basta ver si está liberada hoy: pasada la medianoche puede seguir en cola. */
+export function chargeHoldText(doc: PlatformSaasCfdiDetail): string | null {
+  return saasCfdiHoldText(doc.holdReason, !doc.uuid && doc.original?.cancelled === true);
+}
+
 export function chargeDocumentState(doc: PlatformSaasCfdiDetail): ChargeDocumentState {
   const kind = parseSaasCfdiDocumentKind(doc.kind);
   const feminine = kind !== "P";
@@ -156,7 +161,7 @@ export function chargeDocumentState(doc: PlatformSaasCfdiDetail): ChargeDocument
         attention: false,
       };
     default: {
-      const hold = saasCfdiHoldText(doc.holdReason);
+      const hold = chargeHoldText(doc);
       if (hold) return { label: "En espera", tone: "muted", detail: hold, attention: false };
       if (doc.status === "blocked_receiver") {
         return {
@@ -338,6 +343,7 @@ const CFDI_ACTION: Record<string, string> = {
   requeued_after_ops: "Timbrado reencolado",
   cancel_retried: "Cancelación solicitada de nuevo",
   closed_externally: "Cerrada con una factura hecha por fuera",
+  released: "Liberada para timbrar",
   resent: "Reenviado por correo",
 };
 

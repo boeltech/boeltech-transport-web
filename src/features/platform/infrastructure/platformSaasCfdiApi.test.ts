@@ -126,6 +126,116 @@ describe("platformSaasCfdiApi · cancelación", () => {
     expect(cfdis[1]).toMatchObject({ totalCents: null, charge: null, cancellation: null });
   });
 
+  it("mapea lo de liberar; con un API anterior, sin permiso y lo demás en null", async () => {
+    get.mockResolvedValue({
+      data: {
+        cfdis: [
+          {
+            id: "a",
+            can_release: true,
+            release_blocked_code: "SAAS_CFDI_RELEASE_RFC_CHANGED",
+            release: { status: "expired", released_at: "2026-11-17T18:00:00Z", released_by_name: "Ana" },
+            release_preview: {
+              legal_name: "EJEMPLO",
+              rfc: "TEC000000XX1",
+              total_cents: 719200,
+              payment_method: "PPD",
+              year_crossing: { source: "original", year: 2026, issue_year: 2027 },
+            },
+            original: { series: "TLX", folio: 2041, cancelled: true },
+          },
+          { id: "b" },
+        ],
+      },
+    });
+
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis[0]).toMatchObject({
+      canRelease: true,
+      releaseBlockedCode: "SAAS_CFDI_RELEASE_RFC_CHANGED",
+      release: { status: "expired", releasedAt: "2026-11-17T18:00:00Z", releasedByName: "Ana" },
+      releasePreview: {
+        legalName: "EJEMPLO",
+        rfc: "TEC000000XX1",
+        totalCents: 719200,
+        paymentMethod: "PPD",
+        yearCrossing: { source: "original", year: 2026, issueYear: 2027 },
+      },
+      original: { series: "TLX", folio: 2041, cancelled: true },
+    });
+    expect(cfdis[1]).toMatchObject({
+      canRelease: false,
+      releaseBlockedCode: null,
+      release: null,
+      releasePreview: null,
+      original: null,
+    });
+  });
+
+  it("mapea la devolución completa; en null o con un API anterior, null", async () => {
+    const full_refund = { registered_on: "2026-12-03", credit_notes: "missing" };
+    get.mockResolvedValue({
+      data: {
+        cfdis: [
+          { id: "a", release_preview: { full_refund } },
+          { id: "b", release_preview: { full_refund: null } },
+          { id: "c", release_preview: { legal_name: "EJEMPLO" } },
+        ],
+      },
+    });
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis.map((cfdi) => cfdi.releasePreview?.fullRefund)).toEqual([
+      { registeredOn: "2026-12-03", creditNotes: "missing" },
+      null,
+      null,
+    ]);
+  });
+
+  const RELEASE = {
+    cancelAckRef: "acuse.pdf",
+    searchResult: "none",
+    searchRef: "captura.png",
+    searchDate: "2027-01-12",
+  } as const;
+  const CONFIRMED = { noOtherInProgress: true, serviceGiven: true, dataCorrect: true } as const;
+  const SENT = {
+    cancel_ack_ref: "acuse.pdf",
+    search_result: "none",
+    search_ref: "captura.png",
+    search_date: "2027-01-12",
+  };
+  const SENT_CONFIRMED = { no_other_in_progress: true, service_given: true, data_correct: true };
+
+  it("release con motivo 02: sin la prueba ni el aviso al contador", async () => {
+    post.mockResolvedValue({ data: { id: "c-1" }, message: "x" });
+    await platformSaasCfdiApi.release("c-1", {
+      ...RELEASE,
+      cancelReason: "02",
+      confirmations: CONFIRMED,
+    });
+    const [path, body, options] = post.mock.lastCall!;
+    expect(path).toBe("/platform/saas-cfdis/c-1/release");
+    expect(options).toEqual({ authScope: "platform" });
+    // Estricto: el API rechaza las claves de más.
+    expect(body).toStrictEqual({ ...SENT, cancel_reason_sat: "02", confirmations: SENT_CONFIRMED });
+  });
+
+  it("release con motivo 03: manda la prueba y el aviso al contador", async () => {
+    post.mockResolvedValue({ data: { id: "c-1" }, message: "x" });
+    await platformSaasCfdiApi.release("c-1", {
+      ...RELEASE,
+      cancelReason: "03",
+      serviceProof: "214 viajes en diciembre",
+      confirmations: { ...CONFIRMED, accountantNotified: true },
+    });
+    expect(post.mock.lastCall![1]).toStrictEqual({
+      ...SENT,
+      cancel_reason_sat: "03",
+      service_proof: "214 viajes en diciembre",
+      confirmations: { ...SENT_CONFIRMED, accountant_notified: true },
+    });
+  });
+
   it("requires_explicit_acceptance: ausente es false", async () => {
     get.mockResolvedValue({
       data: {

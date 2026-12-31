@@ -259,3 +259,43 @@ export const closeExternalCfdiSchema = z.object({
 });
 
 export type CloseExternalCfdiFormData = z.infer<typeof closeExternalCfdiSchema>;
+
+const releaseCopy = platformCopy.ar.releaseCfdi;
+
+/** RHF entrega `null` si no se eligió ningún radio. */
+const releaseChoice = (options: readonly { value: string }[], message: string) =>
+  z
+    .string()
+    .nullable()
+    .refine((value) => options.some((option) => option.value === value), message);
+const releaseFileRef = (message: string) => z.string().trim().min(5, message).max(200, message);
+const releaseConfirmation = (message: string) => z.boolean().refine((value) => value, message);
+
+export const releaseCfdiSchema = z
+  .object({
+    cancelReason: releaseChoice(releaseCopy.reasons, releaseCopy.reasonError),
+    cancelAckRef: releaseFileRef(releaseCopy.ackRefError),
+    searchResult: releaseChoice(releaseCopy.searchResults, releaseCopy.searchError),
+    searchRef: releaseFileRef(releaseCopy.searchRefError),
+    serviceProof: z.string().trim(),
+    noOtherInProgress: releaseConfirmation(releaseCopy.confirmError),
+    serviceGiven: releaseConfirmation(releaseCopy.serviceGivenError),
+    dataCorrect: releaseConfirmation(releaseCopy.confirmError),
+    accountantNotified: z.boolean(),
+  })
+  .superRefine((data, ctx) => {
+    // Con 03 el SAT entiende que no hubo operación: se pide probar que sí la hubo.
+    if (data.cancelReason !== "03") return;
+    if (data.serviceProof.length < 10 || data.serviceProof.length > 500) {
+      ctx.addIssue({ code: "custom", path: ["serviceProof"], message: releaseCopy.proofError });
+    }
+    if (!data.accountantNotified) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["accountantNotified"],
+        message: releaseCopy.confirmError,
+      });
+    }
+  });
+
+export type ReleaseCfdiFormData = z.infer<typeof releaseCfdiSchema>;

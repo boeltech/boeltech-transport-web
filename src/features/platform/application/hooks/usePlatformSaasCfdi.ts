@@ -8,6 +8,7 @@ import {
   type PlatformFiscalReceiverInput,
   type PlatformSaasCfdiCancelRetryResult,
   type PlatformSaasCfdiCloseExternalInput,
+  type PlatformSaasCfdiReleaseInput,
 } from "../../domain/saasCfdi";
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 
@@ -159,6 +160,26 @@ export const useClosePlatformSaasCfdiExternally = () => {
       ) {
         refresh();
       }
+    },
+  });
+};
+
+export const useReleasePlatformSaasCfdi = () => {
+  const queryClient = useQueryClient();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "ar"] });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
+  };
+  return useMutation({
+    ...SEND_ONCE,
+    mutationFn: ({ cfdiId, input }: { cfdiId: string; input: PlatformSaasCfdiReleaseInput }) =>
+      platformSaasCfdiApi.release(cfdiId, input),
+    onSuccess: refresh,
+    onError: (error) => {
+      // Un 409 dice que la factura ya no está como se ve en pantalla.
+      if (isApiError(error) && error.status === 409) refresh();
     },
   });
 };

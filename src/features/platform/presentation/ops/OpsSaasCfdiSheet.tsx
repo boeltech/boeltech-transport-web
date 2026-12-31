@@ -1,7 +1,7 @@
 /**
  * Hoja «Factura del cobro» (F5–F7 · artboard FacturaCobro).
  */
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { describeSendOnceError } from "@shared/api/sendOnce";
@@ -12,7 +12,6 @@ import {
   formatSaasCfdiSeriesFolio,
   isSaasCfdiEmitterSetupError,
   saasCfdiDocumentLabel,
-  saasCfdiHoldText,
   isSaasCfdiComplementReceiverDiffers,
   saasCfdiInReviewNextStep,
   saasCfdiReviewText,
@@ -41,8 +40,12 @@ import { formatCollectionsCents, formatCollectionsDate } from "./opsCollectionsC
 import { originalCheckWhen, platformCopy } from "../copy/platformCopy";
 import { OpsCloseExternalCfdiSheet } from "./OpsCloseExternalCfdiSheet";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
+import { OpsReleaseCfdiSheet } from "./OpsReleaseCfdiSheet";
 import { OpsSaasCfdiCancellation } from "./OpsSaasCfdiCancellation";
 import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
+import { chargeHoldText } from "./opsChargeDetailCopy";
+import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
+import { formatTodayTime } from "./opsTodayCopy";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import {
   OpsAlert,
@@ -55,6 +58,7 @@ import {
   OpsSheetHeader,
   OpsSheetTitle,
 } from "./ui";
+import { OpsProductChip } from "./ui/OpsProductChip";
 
 const TONE_COLOR = {
   muted: "var(--ops-fg)",
@@ -155,13 +159,27 @@ const EXPLAINED_OWN_CODES: readonly string[] = [
   "ORIGINAL_CANCEL_IN_PROCESS",
 ];
 
+const IN_QUEUE_TEXT = "En cola de timbrado.";
+
+const isReleasedToday = (doc: PlatformSaasCfdiDetail) => doc.release?.status === "active";
+
+/** Quién la liberó hoy. Si ya se envió y falta confirmarla, no se detiene: solo se dice eso. */
+function releasedTodayText(doc: PlatformSaasCfdiDetail): string | null {
+  if (doc.release?.status !== "active") return null;
+  if (doc.lastError?.code === "SAAS_CFDI_STAMP_UNCONFIRMED") return null;
+  const copy = platformCopy.ar.releaseCfdi;
+  return doc.release.releasedByName
+    ? copy.releasedToday(doc.release.releasedByName, formatTodayTime(doc.release.releasedAt))
+    : copy.errors.alreadyReleased;
+}
+
 /** Factura sin timbrar y sin error que atender: qué está esperando. */
 function emittingText(doc: PlatformSaasCfdiDetail): string {
   const code = doc.lastError?.code;
   if (code === "CHARGE_RESULT_PENDING") {
     return "Hay un cobro con tarjeta sin terminar. La factura espera a que se resuelva.";
   }
-  if (doc.status === "pending") {
+  if (doc.status === "pending" || isReleasedToday(doc)) {
     switch (code) {
       case "ORIGINAL_SAT_UNCONFIRMED":
         return `El SAT no confirmó el estado de la factura anterior. Esta sigue en espera; volveremos a consultar ${originalCheckWhen(doc.originalCheckMinutes)}.`;
@@ -171,7 +189,7 @@ function emittingText(doc: PlatformSaasCfdiDetail): string {
         return "El PAC no confirmó si la factura quedó timbrada. Se le vuelve a preguntar cada hora; no se timbra otra vez hasta saberlo.";
     }
   }
-  return "En cola de timbrado.";
+  return IN_QUEUE_TEXT;
 }
 
 /**
@@ -325,7 +343,7 @@ function relatedReason(doc: PlatformSaasCfdiDetail): string | null {
   if (reviewStep(doc)) {
     return saasCfdiReviewText(parseSaasCfdiDocumentKind(doc.kind), doc.lastError, doc.reviewKind);
   }
-  const held = saasCfdiHoldText(doc.holdReason);
+  const held = chargeHoldText(doc);
   if (held) return held;
   if (doc.status === "blocked_receiver") return "Faltan datos fiscales del cliente.";
   if (doc.status === "retry_wait") return "El último intento falló. Se reintenta solo.";
@@ -426,6 +444,52 @@ function RelatedDocument({
   );
 }
 
+const BUTTON_NAMES: readonly string[] = [
+  platformCopy.ar.closeExternal.submit,
+  platformCopy.ar.releaseCfdi.submit,
+];
+
+/** Resalta los nombres de botón que mencione el texto, estén donde estén. */
+function withButtonNames(text: string) {
+  return text.split(/(?<=«)([^»]+)(?=»)/).map((part, index) =>
+    BUTTON_NAMES.includes(part) ? (
+      <strong key={index} className="font-semibold">
+        {part}
+      </strong>
+    ) : (
+      <Fragment key={index}>{part}</Fragment>
+    ),
+  );
+}
+
+/** Detenida porque la anterior ya está cancelada: por qué, y qué hacer según lo que diga el SAT. */
+function HeldInvoiceSteps({ doc }: { doc: PlatformSaasCfdiDetail }) {
+  const copy = platformCopy.ar.releaseCfdi;
+  return (
+    <>
+      <OpsAlert tone="danger" title={copy.heldTitle}>
+        {saasCfdiReviewText(parseSaasCfdiDocumentKind(doc.kind), doc.lastError, doc.reviewKind)}
+      </OpsAlert>
+      {doc.release?.status === "expired" ? (
+        <OpsAlert tone="warn">
+          {copy.expired(formatCollectionsDate(doc.release.releasedAt))}
+        </OpsAlert>
+      ) : null}
+      <div className="flex flex-col gap-1.5">
+        <p className="ops-label m-0">{copy.nextLabel}</p>
+        <ol className="m-0 list-decimal space-y-1.5 pl-5 text-[14px]">
+          {[platformCopy.ar.heldCfdi.otherInvoiceStep, copy.releaseStep, copy.otherCaseStep].map(
+            (step) => (
+              <li key={step}>{withButtonNames(step)}</li>
+            ),
+          )}
+        </ol>
+        <p className="m-0 text-[13px] ops-text-muted">{copy.reasonSource}</p>
+      </div>
+    </>
+  );
+}
+
 export function OpsSaasCfdiSheet({
   tenantId,
   invoiceId,
@@ -440,6 +504,7 @@ export function OpsSaasCfdiSheet({
   const query = usePlatformInvoiceCfdis(tenantId, invoiceId, open);
   const [fiscalOpen, setFiscalOpen] = useState(false);
   const [closeExternalOpen, setCloseExternalOpen] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   // Al volver, el teclado sigue en la factura y no al inicio de la página.
   const refocusSheet = () => setTimeout(() => sheetRef.current?.focus());
@@ -449,6 +514,10 @@ export function OpsSaasCfdiSheet({
   };
   const handleCloseExternalOpenChange = (next: boolean) => {
     setCloseExternalOpen(next);
+    if (!next) refocusSheet();
+  };
+  const handleReleaseOpenChange = (next: boolean) => {
+    setReleaseOpen(next);
     if (!next) refocusSheet();
   };
   const [busy, setBusy] = useState(false);
@@ -529,7 +598,7 @@ export function OpsSaasCfdiSheet({
   const inReviewStep = primary ? reviewStep(primary) : null;
   const isCancelReview = inReviewStep === "retry_cancel";
   // En revisión manda el error de la factura.
-  const heldText = inReviewStep ? null : saasCfdiHoldText(primary?.holdReason);
+  const heldText = inReviewStep || !primary ? null : chargeHoldText(primary);
   const cancelReview = cancelReviewCopy(primary?.lastError?.code);
   const primaryAction = canMutate && primary ? sendActionFor(inReviewStep, primary.kind) : null;
   const canFixReceiver = canMutate && Boolean(accountId);
@@ -545,7 +614,26 @@ export function OpsSaasCfdiSheet({
     else if (action === "requeue") requeueOps.mutate(id);
     else retryCancel.mutate(id);
   };
-  const account = usePlatformAccount(open && isCancelReview && accountId ? accountId : "");
+  // Detenida y liberable, aunque hoy algo impida liberarla. Con un API anterior, nunca.
+  const isHeld = Boolean(primary?.canRelease);
+  const account = usePlatformAccount(
+    open && (isCancelReview || isHeld) && accountId ? accountId : "",
+  );
+  const accountName = account.data?.displayName ?? primary?.releasePreview?.legalName ?? null;
+  const chargeStatus = primary?.charge?.status;
+  const heldSummary = [
+    accountName,
+    platformCopy.ar.releaseCfdi.summary(
+      folio ?? primary?.charge?.folio ?? null,
+      !chargeStatus || chargeStatus === "void"
+        ? null
+        : platformCopy.ar.releaseCfdi.charge[chargeStatus === "paid" ? "paid" : "unpaid"],
+    ),
+    primary?.totalCents == null ? null : formatCollectionsCents(primary.totalCents),
+  ].filter(Boolean);
+  const releasedText = primary ? releasedTodayText(primary) : null;
+  const original = isHeld && primary?.original?.cancelled ? primary.original : null;
+  const originalFolio = original ? formatSaasCfdiSeriesFolio(original.series, original.folio) : null;
   const clientEmail = isCancelReview ? account.data?.fiscalReceiver?.billingEmail : null;
   const seriesFolio = primary ? formatSaasCfdiSeriesFolio(primary.series, primary.folio) : null;
   const canDownload = Boolean(primary && (primary.hasPdf || primary.hasXml));
@@ -571,7 +659,7 @@ export function OpsSaasCfdiSheet({
         open={open}
         onOpenChange={(next) => {
           // Estas hojas se abren encima y le quitan el foco: no es salir de la factura.
-          if (!next && (fiscalOpen || closeExternalOpen)) return;
+          if (!next && (fiscalOpen || closeExternalOpen || releaseOpen)) return;
           onOpenChange(next);
         }}
       >
@@ -581,12 +669,27 @@ export function OpsSaasCfdiSheet({
           data-testid="ops-saas-cfdi-sheet"
         >
           <OpsSheetHeader>
-            <OpsSheetTitle>
-              Factura del cobro{folio ? ` · Folio de cobro ${folio}` : ""}
-            </OpsSheetTitle>
-            <OpsSheetDescription>
-              Estado, comprobante, receptor y acciones de la factura SaaS.
-            </OpsSheetDescription>
+            {isHeld ? (
+              <>
+                <OpsSheetTitle className="ops-pay-title">Factura del cobro</OpsSheetTitle>
+                <OpsSheetDescription className="flex flex-wrap items-center gap-2">
+                  <span>{heldSummary.join(" · ")}</span>
+                  <OpsProductChip
+                    name={OPS_PRODUCT_FALLBACK[0].name}
+                    monogram={OPS_PRODUCT_FALLBACK[0].monogram}
+                  />
+                </OpsSheetDescription>
+              </>
+            ) : (
+              <>
+                <OpsSheetTitle>
+                  Factura del cobro{folio ? ` · Folio de cobro ${folio}` : ""}
+                </OpsSheetTitle>
+                <OpsSheetDescription>
+                  Estado, comprobante, receptor y acciones de la factura SaaS.
+                </OpsSheetDescription>
+              </>
+            )}
           </OpsSheetHeader>
 
           {query.isLoading ? (
@@ -634,6 +737,8 @@ export function OpsSaasCfdiSheet({
                     </p>
                   </div>
                 </>
+              ) : isHeld ? (
+                <HeldInvoiceSteps doc={primary} />
               ) : (
                 <div
                   className="flex gap-2.5 rounded-[3px] border p-3"
@@ -651,29 +756,34 @@ export function OpsSaasCfdiSheet({
                     <p className="m-0 font-semibold ops-type-caption">
                       {saasCfdiStatusLabel(primary.statusView)}
                     </p>
-                    <p className="m-0 ops-type-caption ops-text-muted">
-                      {heldText ??
-                        (primary.statusView === "credit_open"
-                        ? creditOpenText(primary, related)
-                        : primary.statusView === "waiting_receiver"
-                          ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
-                          : primary.statusView === "in_review"
-                            ? saasCfdiReviewText(
-                                parseSaasCfdiDocumentKind(primary.kind),
-                                primary.lastError,
-                                primary.reviewKind,
-                              )
-                            : primary.statusView === "emitting"
-                              ? emittingText(primary)
-                              : primary.status === "cancel_pending"
-                                ? cancelPendingText(primary)
-                                : primary.externalInvoice
-                                  ? platformCopy.ar.closeExternal.closed(
-                                      formatCollectionsDate(primary.externalInvoice.closedAt),
-                                      primary.externalInvoice.uuid,
-                                    )
-                                  : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS."))}
-                    </p>
+                    {releasedText ? (
+                      <p className="m-0 ops-type-caption ops-text-muted">{releasedText}</p>
+                    ) : null}
+                    {releasedText && !heldText && emittingText(primary) === IN_QUEUE_TEXT ? null : (
+                      <p className="m-0 ops-type-caption ops-text-muted">
+                        {heldText ??
+                          (primary.statusView === "credit_open"
+                          ? creditOpenText(primary, related)
+                          : primary.statusView === "waiting_receiver"
+                            ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
+                            : primary.statusView === "in_review"
+                              ? saasCfdiReviewText(
+                                  parseSaasCfdiDocumentKind(primary.kind),
+                                  primary.lastError,
+                                  primary.reviewKind,
+                                )
+                              : primary.statusView === "emitting"
+                                ? emittingText(primary)
+                                : primary.status === "cancel_pending"
+                                  ? cancelPendingText(primary)
+                                  : primary.externalInvoice
+                                    ? platformCopy.ar.closeExternal.closed(
+                                        formatCollectionsDate(primary.externalInvoice.closedAt),
+                                        primary.externalInvoice.uuid,
+                                      )
+                                    : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS."))}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -731,18 +841,32 @@ export function OpsSaasCfdiSheet({
                       </dd>
                     </>
                   ) : null}
-                  <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">Serie y folio</dt>
-                  <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5">
-                    {formatSaasCfdiSeriesFolio(primary.series, primary.folio) ?? "—"}
-                  </dd>
-                  <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">UUID</dt>
-                  <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5 ops-font-mono text-[12px]">
-                    {primary.uuid ?? "—"}
-                  </dd>
-                  <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">Emitida</dt>
-                  <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5">
-                    {formatCollectionsDate(primary.stampedAt)}
-                  </dd>
+                  {originalFolio ? (
+                    <>
+                      <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">
+                        {platformCopy.ar.releaseCfdi.replaces}
+                      </dt>
+                      <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5">
+                        {platformCopy.ar.releaseCfdi.replacesValue(originalFolio)}
+                      </dd>
+                    </>
+                  ) : null}
+                  {isHeld && !primary.uuid ? null : (
+                    <>
+                      <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">Serie y folio</dt>
+                      <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5">
+                        {formatSaasCfdiSeriesFolio(primary.series, primary.folio) ?? "—"}
+                      </dd>
+                      <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">UUID</dt>
+                      <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5 ops-font-mono text-[12px]">
+                        {primary.uuid ?? "—"}
+                      </dd>
+                      <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">Emitida</dt>
+                      <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5">
+                        {formatCollectionsDate(primary.stampedAt)}
+                      </dd>
+                    </>
+                  )}
                   <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">Método</dt>
                   <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5 ops-font-mono text-[12px]">
                     {primary.paymentMethodSat ?? "—"}
@@ -815,90 +939,112 @@ export function OpsSaasCfdiSheet({
 
               {!canMutate ? (
                 <OpsAlert tone="notice" title="Solo lectura">
-                  Descargar y ver el detalle está disponible; reintentar o pedir datos lo hace un owner.
+                  {isHeld
+                    ? platformCopy.ar.heldCfdi.readOnly
+                    : "Descargar y ver el detalle está disponible; reintentar o pedir datos lo hace un owner."}
                 </OpsAlert>
               ) : null}
             </div>
           )}
 
-          <OpsSheetFooter className="flex-wrap gap-2">
-            {canMutate && waiting && accountId ? (
-              <OpsButton
-                variant="ghost"
-                size="sm"
-                disabled={sending}
-                onClick={() => request.mutate(accountId)}
-              >
-                Pedir el dato al cliente
-              </OpsButton>
-            ) : null}
-            {canMutate && primary?.status === "stamped" ? (
-              <OpsButton
-                variant="ghost"
-                size="sm"
-                disabled={sending}
-                onClick={() => resend.mutate(primary.id)}
-              >
-                Reenviar por correo
-              </OpsButton>
-            ) : null}
-            <span className="flex-1" />
-            {canMutate && primary?.canCloseExternal ? (
-              <OpsButton
-                variant="outline"
-                disabled={sending}
-                onClick={() => setCloseExternalOpen(true)}
-              >
-                {platformCopy.ar.closeExternal.submit}
-              </OpsButton>
-            ) : null}
-            {waiting && accountId && canMutate ? (
-              <OpsButton onClick={() => setFiscalOpen(true)}>Completar datos fiscales</OpsButton>
-            ) : isCancelReview && primary ? (
-              <>
-                {clientEmail ? (
-                  <OpsButton variant="ghost" asChild>
-                    <a
-                      href={`mailto:${encodeURIComponent(clientEmail)}?subject=${encodeURIComponent(
-                        `Cancelación de la factura${seriesFolio ? ` ${seriesFolio}` : ""}`,
-                      )}`}
-                    >
-                      Escribir al cliente
-                    </a>
-                  </OpsButton>
-                ) : null}
-                <OpsButton variant="ghost" onClick={() => onOpenChange(false)}>
-                  Cerrar
+          {!isHeld ? (
+            <OpsSheetFooter className="flex-wrap gap-2">
+              {canMutate && waiting && accountId ? (
+                <OpsButton
+                  variant="ghost"
+                  size="sm"
+                  disabled={sending}
+                  onClick={() => request.mutate(accountId)}
+                >
+                  Pedir el dato al cliente
                 </OpsButton>
-                {primaryAction ? (
+              ) : null}
+              {canMutate && primary?.status === "stamped" ? (
+                <OpsButton
+                  variant="ghost"
+                  size="sm"
+                  disabled={sending}
+                  onClick={() => resend.mutate(primary.id)}
+                >
+                  Reenviar por correo
+                </OpsButton>
+              ) : null}
+              <span className="flex-1" />
+              {canMutate && primary?.canCloseExternal ? (
+                <OpsButton
+                  variant="outline"
+                  disabled={sending}
+                  onClick={() => setCloseExternalOpen(true)}
+                >
+                  {platformCopy.ar.closeExternal.submit}
+                </OpsButton>
+              ) : null}
+              {waiting && accountId && canMutate ? (
+                <OpsButton onClick={() => setFiscalOpen(true)}>Completar datos fiscales</OpsButton>
+              ) : isCancelReview && primary ? (
+                <>
+                  {clientEmail ? (
+                    <OpsButton variant="ghost" asChild>
+                      <a
+                        href={`mailto:${encodeURIComponent(clientEmail)}?subject=${encodeURIComponent(
+                          `Cancelación de la factura${seriesFolio ? ` ${seriesFolio}` : ""}`,
+                        )}`}
+                      >
+                        Escribir al cliente
+                      </a>
+                    </OpsButton>
+                  ) : null}
+                  <OpsButton variant="ghost" onClick={() => onOpenChange(false)}>
+                    Cerrar
+                  </OpsButton>
+                  {primaryAction ? (
+                    <OpsButton disabled={sending} onClick={() => send(primaryAction, primary.id)}>
+                      {SEND_LABEL[primaryAction]}
+                    </OpsButton>
+                  ) : null}
+                </>
+              ) : primaryAction && primary ? (
+                <>
+                  {needsReceiver(inReviewStep) && canFixReceiver ? (
+                    <OpsButton variant="ghost" size="sm" onClick={() => setFiscalOpen(true)}>
+                      Corregir receptor
+                    </OpsButton>
+                  ) : null}
                   <OpsButton disabled={sending} onClick={() => send(primaryAction, primary.id)}>
                     {SEND_LABEL[primaryAction]}
                   </OpsButton>
-                ) : null}
-              </>
-            ) : primaryAction && primary ? (
-              <>
-                {needsReceiver(inReviewStep) && canFixReceiver ? (
-                  <OpsButton variant="ghost" size="sm" onClick={() => setFiscalOpen(true)}>
-                    Corregir receptor
-                  </OpsButton>
-                ) : null}
-                <OpsButton disabled={sending} onClick={() => send(primaryAction, primary.id)}>
-                  {SEND_LABEL[primaryAction]}
+                </>
+              ) : inReviewStep === "fix_receiver_rfc" && canFixReceiver ? (
+                <OpsButton onClick={() => setFiscalOpen(true)}>Corregir receptor</OpsButton>
+              ) : canDownload ? (
+                <OpsButton variant="outline" disabled={busy} onClick={() => void download()}>
+                  Descargar PDF y XML
                 </OpsButton>
-              </>
-            ) : inReviewStep === "fix_receiver_rfc" && canFixReceiver ? (
-              <OpsButton onClick={() => setFiscalOpen(true)}>Corregir receptor</OpsButton>
-            ) : canDownload ? (
-              <OpsButton variant="outline" disabled={busy} onClick={() => void download()}>
-                Descargar PDF y XML
-              </OpsButton>
-            ) : (
-              <OpsButton variant="ghost" onClick={() => onOpenChange(false)}>
-                Cerrar
-              </OpsButton>
-            )}
-          </OpsSheetFooter>
+              ) : (
+                <OpsButton variant="ghost" onClick={() => onOpenChange(false)}>
+                  Cerrar
+                </OpsButton>
+              )}
+            </OpsSheetFooter>
+          ) : canMutate ? (
+            <OpsSheetFooter>
+              <div className="flex w-full flex-col gap-2">
+                <p className="m-0 ops-type-caption ops-text-muted">
+                  {platformCopy.ar.heldCfdi.releaseHint}
+                </p>
+                <div className={primary?.canCloseExternal ? "grid gap-2 sm:grid-cols-2" : "grid"}>
+                  {primary?.canCloseExternal ? (
+                    <OpsButton variant="outline" onClick={() => setCloseExternalOpen(true)}>
+                      {platformCopy.ar.closeExternal.submit}
+                    </OpsButton>
+                  ) : null}
+                  <OpsButton variant="outline" onClick={() => setReleaseOpen(true)}>
+                    {platformCopy.ar.releaseCfdi.submit}
+                  </OpsButton>
+                </div>
+              </div>
+            </OpsSheetFooter>
+          ) : null}
         </OpsSheetContent>
       </OpsSheet>
 
@@ -908,6 +1054,20 @@ export function OpsSaasCfdiSheet({
           folio={folio}
           open={closeExternalOpen}
           onOpenChange={handleCloseExternalOpenChange}
+        />
+      ) : null}
+
+      {/* Tras un 409 la factura puede ya no estar detenida: la hoja sigue abierta con su error. */}
+      {canMutate && primary && (isHeld || releaseOpen) ? (
+        <OpsReleaseCfdiSheet
+          cfdiId={primary.id}
+          open={releaseOpen}
+          onOpenChange={handleReleaseOpenChange}
+          folio={folio ?? primary.charge?.folio ?? null}
+          accountName={accountName}
+          totalCents={primary.totalCents}
+          preview={primary.releasePreview}
+          blockedCode={primary.releaseBlockedCode}
         />
       ) : null}
 

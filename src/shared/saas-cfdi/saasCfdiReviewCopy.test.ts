@@ -18,7 +18,7 @@ describe("saasCfdiReviewText", () => {
     [
       "config",
       "ORIGINAL_CANCELLED_UNCONFIRMED",
-      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir.",
+      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Antes de seguir, revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro.",
     ],
     ["config", "PAYMENT_FORM_UNKNOWN", SUPPORT],
     ["config", "PRODUCT_SERIES_KEY_MISSING", SUPPORT],
@@ -172,6 +172,13 @@ describe("saasCfdiAttentionText", () => {
     );
   });
 
+  it.each([true, false])("sustituta detenida: mismo motivo, con fecha límite a la vista o no (%s)", (showsDeadline) => {
+    const error = { kind: "config", code: "ORIGINAL_CANCELLED_UNCONFIRMED" };
+    expect(saasCfdiReviewText("I", error, "stamp", showsDeadline)).toBe(
+      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Antes de seguir, revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro.",
+    );
+  });
+
   it("sustituta detenida porque la anterior ya está cancelada", () => {
     expect(
       saasCfdiAttentionText({
@@ -271,8 +278,25 @@ describe("comprobante retenido", () => {
     expect(saasCfdiAttentionText({ ...held, reason: "cancel_waiting" })).toMatch(/sigue vigente/);
   });
 
+  it.each([
+    [
+      "account_not_enabled",
+      "La facturación de esta cuenta no está activada.",
+      " El comprobante queda en espera y sale solo cuando se active.",
+    ],
+    [
+      "before_account_start",
+      "Este cobro es anterior al inicio de facturación de la cuenta.",
+      " El comprobante queda en espera y no sale solo.",
+    ],
+  ] as const)("retenido (%s): con la original cancelada, solo la primera frase", (reason, first, rest) => {
+    expect(saasCfdiHoldText(reason, true)).toBe(first);
+    expect(saasCfdiHoldText(reason)).toBe(first + rest);
+  });
+
   it("sin motivo no hay texto de espera", () => {
     expect(saasCfdiHoldText(null)).toBeNull();
+    expect(saasCfdiHoldText(null, true)).toBeNull();
     expect(saasCfdiHoldText(undefined)).toBeNull();
   });
 });
