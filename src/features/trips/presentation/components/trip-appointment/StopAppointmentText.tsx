@@ -85,7 +85,7 @@ export function StopPunctualityLine({
   }
 }
 
-/** «Qué sigue»: la cita de la parada que toca, y si ya venció. */
+/** «Qué sigue»: la cita de la parada que toca y si ya venció; al llegar, solo la puntualidad. */
 export function NextStopAppointment({
   stop,
   now = new Date(),
@@ -95,25 +95,35 @@ export function NextStopAppointment({
 }) {
   const appointment = getStopAppointment(stop);
   const punctuality = stop?.punctuality;
-  if (
-    !appointment ||
-    (punctuality?.status !== "upcoming" && punctuality?.status !== "overdue")
-  ) {
+  if (!appointment || !punctuality) return null;
+  if (punctuality.status === "on_time" || punctuality.status === "late") {
+    return (
+      <div className="mt-1" data-testid="next-stop-appointment">
+        <StopPunctualityLine punctuality={punctuality} className="text-[13px]" />
+      </div>
+    );
+  }
+  if (punctuality.status !== "upcoming" && punctuality.status !== "overdue") {
     return null;
   }
   const hours = formatAppointmentHours(appointment, now);
   const overdue = punctuality.status === "overdue";
   return (
     <div className="mt-1 space-y-1" data-testid="next-stop-appointment">
-      <p className="text-sm tabular-nums text-foreground">
-        {overdue || !punctuality.dueAt
-          ? copy.window(hours)
-          : copy.dueWindow(
-              hours,
-              formatStopClock(punctuality.dueAt, appointment.from),
-            )}
+      <p className={cn(ROW_CLASS, "text-[13px] tabular-nums text-muted-foreground")}>
+        <Calendar className={ICON_CLASS} aria-hidden />
+        <span>
+          {overdue || !punctuality.dueAt
+            ? copy.window(hours)
+            : copy.dueWindow(
+                hours,
+                formatStopClock(punctuality.dueAt, appointment.from),
+              )}
+        </span>
       </p>
-      {overdue ? <StopPunctualityLine punctuality={punctuality} /> : null}
+      {overdue ? (
+        <StopPunctualityLine punctuality={punctuality} className="text-[13px]" />
+      ) : null}
     </div>
   );
 }

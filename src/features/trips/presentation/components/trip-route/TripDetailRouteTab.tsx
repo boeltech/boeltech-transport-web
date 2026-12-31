@@ -1035,21 +1035,32 @@ export function TripDetailRouteTab({
       }
       try {
         const stops = removeWaypointFromReplaceStopsPayload(orderedStops, stopId);
-        await replaceStops.mutateAsync(meta ? { stops, meta } : stops);
+        await saveAskingForLostAppointments(
+          (saveMeta) =>
+            replaceStops.mutateAsync(
+              saveMeta ? { stops, meta: saveMeta } : stops,
+            ),
+          meta,
+        );
         toast({ title: copy.toast.waypointRemoved, variant: "success" });
         setSelectedId((prev) => (prev === stopId ? null : prev));
         setCompleteTarget(null);
         setCaptureError(null);
         return true;
       } catch (error) {
+        lastRouteMutationErrorRef.current = error;
         surfaceRouteSaveError(error);
         return false;
       }
     };
 
-    await persistRouteChange(execute, {
-      changeType: showMidTripReplan ? "route_replan" : "route_replace",
-    });
+    try {
+      await persistRouteChange(execute, {
+        changeType: showMidTripReplan ? "route_replan" : "route_replace",
+      });
+    } catch {
+      // `execute` ya mostró el error, o la persona canceló.
+    }
   };
 
   const handleReorderWaypoint = (

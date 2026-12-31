@@ -147,15 +147,26 @@ const save = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole("button", { name: stopForm.action.save }));
 
 describe("StopFormSheet · cita del cliente", () => {
+  it("el botón de guardar se puede ubicar para devolverle el foco", () => {
+    renderSheet();
+    expect(
+      screen.getByRole("button", { name: stopForm.action.save }),
+    ).toHaveAttribute("data-stop-submit");
+  });
+
   it("al elegir el día propone 08:00 a la vista, también con el plegable cerrado", async () => {
     const { user } = renderSheet();
     await openContact(user);
     expect(time("From")).toHaveValue("");
     expect(section().getAllByText(DATE_FIELD_COPY.placeholderDate)).toHaveLength(2);
 
+    const reveal = vi.spyOn(Element.prototype, "scrollIntoView");
     await user.click(section().getByLabelText(copy.from));
     await user.click(screen.getByRole("button", { name: "15" }));
     expect(time("From")).toHaveValue("08:00");
+    // En celular el pie puede tapar la hora: se trae a la vista.
+    await waitFor(() => expect(reveal.mock.contexts).toContain(time("From")));
+    reveal.mockRestore();
 
     await openContact(user);
     expect(screen.queryByTestId("stop-appointment")).not.toBeInTheDocument();

@@ -92,15 +92,18 @@ export function AppointmentConfirmDialog({
         </AlertDialogHeader>
         <div
           ref={bodyRef}
-          className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1"
+          className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1"
         >
-          <section className="space-y-2" aria-label={dialogCopy.changesHeading}>
+          <section
+            className="space-y-1 rounded-md bg-muted px-3 py-2.5"
+            aria-label={dialogCopy.changesHeading}
+          >
             <h3 className="text-sm font-medium text-foreground">
               {dialogCopy.changesHeading}
             </h3>
             <p className="text-sm tabular-nums text-foreground">
               {change.place}: {change.before} →{" "}
-              <strong className="font-semibold">{change.after}</strong>
+              <strong className="inline-block font-semibold">{change.after}</strong>
             </p>
           </section>
           <div data-sheet-field="">

@@ -93,6 +93,14 @@ describe("«Qué sigue»", () => {
     expect(screen.getByText("Cita: 15:00 a 16:00 · Vence 16:00")).toBeInTheDocument();
   });
 
+  it("al llegar dice solo la puntualidad", () => {
+    render(
+      <NextStopAppointment stop={{ ...cita, punctuality: punctuality("late", 25) }} />,
+    );
+    expect(screen.getByText("Llegó 25 min tarde")).toBeInTheDocument();
+    expect(screen.queryByText(/Cita:/)).not.toBeInTheDocument();
+  });
+
   it("vencida: la cita y el aviso", () => {
     render(
       <NextStopAppointment

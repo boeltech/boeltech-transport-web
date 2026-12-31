@@ -24,7 +24,20 @@ const HELP_ID = "stop-appointment-help";
 const TITLE_ID = "stop-appointment-title";
 
 /** La hoja es angosta: la hora cede lugar para que la fecha se lea completa. */
-const FIELD_CLASS = "md:[&_input]:w-[124px]";
+const FIELD_CLASS = "md:[&_input]:w-[124px] [&_input]:scroll-my-3";
+
+/**
+ * Elegir el día propone una hora. En celular el campo de hora queda debajo y podría
+ * taparlo el pie: se trae a la vista para que nadie guarde una hora que no vio.
+ */
+function revealProposedTime(fieldId: string, previous: string, next: string) {
+  if (!next || next.slice(0, 10) === previous.slice(0, 10)) return;
+  requestAnimationFrame(() => {
+    document
+      .getElementById(`${fieldId}-time`)
+      ?.scrollIntoView({ block: "nearest" });
+  });
+}
 
 type StopFormControl = {
   control: Control<StopDialogFormValues>;
@@ -44,6 +57,15 @@ function EstimatedAfterAppointment({ control }: Pick<StopFormControl, "control">
   const due = appointmentTo || appointmentFrom;
   if (!due || !estimatedArrival || estimatedArrival <= due) return null;
   return <StopTimeNotice role="note">{copy.estimatedAfter}</StopTimeNotice>;
+}
+
+function AppointmentRow({ text }: { text: string }) {
+  return (
+    <p className="flex items-center gap-2 text-sm tabular-nums text-muted-foreground">
+      <Calendar className="h-4 w-4 shrink-0" aria-hidden />
+      {text}
+    </p>
+  );
 }
 
 export function StopAppointmentSection({
@@ -79,9 +101,7 @@ export function StopAppointmentSection({
         </h4>
         {locked && appointment ? (
           <div className="space-y-1 text-sm text-muted-foreground">
-            <p className="tabular-nums">
-              {copy.window(formatAppointment(appointment))}
-            </p>
+            <AppointmentRow text={copy.window(formatAppointment(appointment))} />
             <p>{copy.locked}</p>
           </div>
         ) : (
@@ -103,6 +123,11 @@ export function StopAppointmentSection({
                         name={field.name}
                         value={field.value ? field.value.slice(0, 16) : ""}
                         onChange={(next) => {
+                          revealProposedTime(
+                            STOP_APPOINTMENT_FROM_ID,
+                            field.value ?? "",
+                            next,
+                          );
                           field.onChange(next ? `${next}:00` : "");
                           // Sin «De» no hay cita.
                           if (!next) {
@@ -143,9 +168,14 @@ export function StopAppointmentSection({
                         id={STOP_APPOINTMENT_TO_ID}
                         name={field.name}
                         value={field.value ? field.value.slice(0, 16) : ""}
-                        onChange={(next) =>
-                          field.onChange(next ? `${next}:00` : "")
-                        }
+                        onChange={(next) => {
+                          revealProposedTime(
+                            STOP_APPOINTMENT_TO_ID,
+                            field.value ?? "",
+                            next,
+                          );
+                          field.onChange(next ? `${next}:00` : "");
+                        }}
                         onBlur={field.onBlur}
                         error={Boolean(error)}
                         disabled={!values.appointmentFrom}
@@ -195,11 +225,9 @@ export function StopAppointmentReviewCard({
         >
           {copy.addressChanged.title}
         </p>
-        <p className="text-sm tabular-nums text-muted-foreground">
-          {copy.window(formatAppointment(appointment))}
-        </p>
+        <AppointmentRow text={copy.window(formatAppointment(appointment))} />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           type="button"
           variant="outline"

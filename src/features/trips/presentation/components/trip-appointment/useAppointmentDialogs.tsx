@@ -21,6 +21,15 @@ import { LostAppointmentsNotice } from "./LostAppointmentsNotice";
 
 const dialogCopy = tripChangeCopy.dialog;
 
+/** El botón de guardar pierde el foco al deshabilitarse; se ubica por su marca. */
+function findReturnFocus(): HTMLElement | null {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) return active;
+  return document.querySelector<HTMLElement>(
+    '[role="dialog"] button[data-stop-submit]',
+  );
+}
+
 type OpenDialog =
   | { kind: "reason"; change: AppointmentChangeSummary }
   | { kind: "lost"; lost: LostAppointment[] };
@@ -33,14 +42,24 @@ export function useAppointmentDialogs() {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const resolveRef = useRef<((answer: string | null) => void) | null>(null);
 
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
   const answer = useCallback((value: string | null) => {
     const resolve = resolveRef.current;
     resolveRef.current = null;
     setDialog(null);
     resolve?.(value);
+    if (value !== null) return;
+    // Al cancelar, el foco vuelve al botón que abrió la pregunta. Mientras se
+    // guardaba estuvo deshabilitado: se espera a que termine ese envío.
+    const target = returnFocusRef.current;
+    window.setTimeout(() => {
+      if (target?.isConnected) target.focus();
+    }, 50);
   }, []);
 
   const ask = useCallback((next: OpenDialog) => {
+    returnFocusRef.current = findReturnFocus();
     resolveRef.current?.(null);
     return new Promise<string | null>((resolve) => {
       resolveRef.current = resolve;

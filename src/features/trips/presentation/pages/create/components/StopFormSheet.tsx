@@ -2878,6 +2878,7 @@ export function StopFormSheet({
         type="button"
         size="sm"
         disabled={saveDisabled || isPersistingClientAddress}
+        data-stop-submit=""
         onClick={() => handlePrimaryFooterAction()}
       >
         {flatSaveAlertVisible
@@ -2960,7 +2961,8 @@ export function StopFormSheet({
             <Button
               type="button"
               disabled={saveDisabled || isPersistingClientAddress}
-              onClick={() => handlePrimaryFooterAction()}
+              data-stop-submit=""
+        onClick={() => handlePrimaryFooterAction()}
             >
               {primaryActionLabel ?? stopForm.action.save}
             </Button>

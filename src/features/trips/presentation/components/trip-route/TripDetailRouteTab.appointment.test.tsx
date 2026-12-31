@@ -374,6 +374,27 @@ describe("TripDetailRouteTab · cita del cliente", () => {
     expect(second.stops).toEqual(Array.isArray(first) ? first : first.stops);
   });
 
+  it("eliminar una escala que ganó cita mientras tanto también avisa antes", async () => {
+    mocks.replace.mockRejectedValueOnce(LOST_ERROR);
+    const user = renderTab({
+      orderedStops: [
+        stops[0]!,
+        { ...stops[1]!, appointmentFrom: null, appointmentTo: null },
+        stops[2]!,
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: copy.action.removeWaypoint }));
+    await user.click(
+      screen.getByRole("button", { name: copy.action.confirmRemoveWaypoint }),
+    );
+    expect(await screen.findByText(LOST_TEXT)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: dialogCopy.confirm }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(2));
+    expect(mocks.replace.mock.calls[1]![0].meta).toMatchObject({
+      confirmLostAppointments: true,
+    });
+  });
+
   it("cancelar ese aviso no guarda ni muestra un error", async () => {
     mocks.replace.mockRejectedValueOnce(LOST_ERROR);
     const user = renderTab();
