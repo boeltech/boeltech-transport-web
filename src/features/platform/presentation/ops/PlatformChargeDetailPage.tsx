@@ -43,6 +43,7 @@ import {
   findChargeAction,
   hasStampedInvoice,
   hidesCardCharge,
+  onlyCancelledInvoices,
   otherActiveOfPeriod,
   wasInvoiced,
   type ChargeActionId,
@@ -485,6 +486,7 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
     onCredit: systemComplement,
     periodKey: invoice.periodKey,
     replacementFolio: invoice.replacedBy?.folio ?? null,
+    invoiceCancelled: onlyCancelledInvoices(cfdis.data?.cfdis),
   };
   const headerAction =
     HEADER_ACTIONS.find((id) => findChargeAction(actions, id)?.blockedBy === null) ?? null;

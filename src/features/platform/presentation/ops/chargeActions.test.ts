@@ -4,6 +4,7 @@ import {
   chargeActions,
   hasStampedInvoice,
   hidesCardCharge,
+  onlyCancelledInvoices,
   otherActiveOfPeriod,
   wasInvoiced,
   type ChargeActionsInput,
@@ -143,6 +144,15 @@ describe("reglas de apoyo", () => {
     expect(wasInvoiced([{ kind: "I", uuid: null }, { kind: "P", uuid: "u" }])).toBe(false);
     expect(wasInvoiced([])).toBe(false);
     expect(wasInvoiced(undefined)).toBeUndefined();
+  });
+
+  it("facturas canceladas: solo si no queda otra, y no se afirma sin comprobantes cargados", () => {
+    const cancelled = { kind: "I", status: "cancelled" };
+    expect(onlyCancelledInvoices([cancelled, { kind: "P", status: "stamped" }])).toBe(true);
+    expect(onlyCancelledInvoices([cancelled, { kind: "I", status: "in_review" }])).toBe(false);
+    expect(onlyCancelledInvoices([{ kind: "P", status: "cancelled" }])).toBe(false);
+    expect(onlyCancelledInvoices([])).toBe(false);
+    expect(onlyCancelledInvoices(undefined)).toBe(false);
   });
 
   it("la factura cuenta como timbrada si ya tiene folio fiscal, aunque esté en revisión", () => {

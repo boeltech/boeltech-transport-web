@@ -221,6 +221,8 @@ export interface ChargeActionContext {
   onCredit: boolean;
   periodKey: string;
   replacementFolio: string | null;
+  /** La factura del cobro está cancelada y no hay otra que la sustituya. */
+  invoiceCancelled?: boolean;
 }
 
 export function chargeActionText(
@@ -314,7 +316,16 @@ export const CHARGE_BLOCK_TEXT: Record<ChargeActionBlock, string> = {
   account_unknown: "No se pudo consultar la cuenta de este cliente. Recarga la página.",
 };
 
-export function chargeBlockText(id: ChargeActionId, block: ChargeActionBlock): string {
+/** Mismo motivo del API, sin una sustituta detenida: no hay nada que atender en Comprobantes. */
+const INVOICE_CANCELLED_TEXT =
+  "No se puede corregir este cobro: su factura ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir.";
+
+export function chargeBlockText(
+  id: ChargeActionId,
+  block: ChargeActionBlock,
+  ctx?: Pick<ChargeActionContext, "invoiceCancelled">,
+): string {
+  if (block === "substitute_original_cancelled" && ctx?.invoiceCancelled) return INVOICE_CANCELLED_TEXT;
   return id === "register_payment" && block === "no_account"
     ? `Este cliente no tiene cuenta. ${NEEDS_ACCOUNT_TEXT.register_payment}`
     : CHARGE_BLOCK_TEXT[block];

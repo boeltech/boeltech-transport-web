@@ -473,7 +473,7 @@ export function ChargeActionsPanel({
                 {blockedBy ? (
                   <p id={reasonId} className="ops-charge-blocked m-0">
                     <Info aria-hidden strokeWidth={2} />
-                    <span>{chargeBlockText(id, blockedBy)}</span>
+                    <span>{chargeBlockText(id, blockedBy, context)}</span>
                   </p>
                 ) : null}
               </div>

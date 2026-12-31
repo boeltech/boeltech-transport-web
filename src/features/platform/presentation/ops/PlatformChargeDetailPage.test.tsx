@@ -200,13 +200,17 @@ describe("PlatformChargeDetailPage", () => {
               uuid: null,
               last_error: { kind: "config", code: "ORIGINAL_CANCELLED_UNCONFIRMED", message: "x" },
             }),
+            cfdi({ id: "c-0", status: "cancelled", status_view: "cancelled" }),
           ],
         },
       },
     );
     await loaded();
+    await screen.findByTestId("ops-charge-review");
     const button = within(actionRow("correct_amount")).getByRole("button");
     expect(button).toBeDisabled();
+    expect(within(actionRow("void")).getByRole("button", { name: "Anular cobro…" })).toBeEnabled();
+    expect(actionRow("reissue")).toBeNull();
     expect(button).toHaveAccessibleDescription(
       "La factura de este cobro está detenida: la anterior ya está cancelada en el SAT. Atiéndela primero en Comprobantes.",
     );
@@ -216,6 +220,48 @@ describe("PlatformChargeDetailPage", () => {
     );
     expect(review).not.toHaveTextContent(/Consulta a tu contador|complemento|plazo|vence/i);
     expect(screen.queryByRole("button", { name: /Reintentar|Reencolar/ })).toBeNull();
+  });
+
+  it("factura cancelada sin sustituta: lo dice junto a Corregir, deja anular y no vuelve a emitir", async () => {
+    const user = userEvent.setup();
+    net.post.mockResolvedValue({});
+    mount(
+      {
+        cfdi: {
+          ...invoice().cfdi,
+          status_view: "emitting",
+          series: null,
+          folio: null,
+          uuid: null,
+          payment_method_sat: null,
+          void_block: "substitute_original_cancelled",
+        },
+      },
+      {
+        [`${BASE}/saas-invoices/inv-1/cfdis`]: {
+          cfdis: [cfdi({ status: "cancelled", status_view: "cancelled" })],
+        },
+      },
+    );
+    await loaded();
+    expect(
+      await screen.findByText(
+        "No se puede corregir este cobro: su factura ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/detenida/)).toBeNull();
+    expect(within(actionRow("correct_amount")).getByRole("button")).toBeDisabled();
+    const actions = [...screen.getByTestId("ops-charge-actions").querySelectorAll("[data-charge-action]")];
+    expect(actions.map((row) => row.getAttribute("data-charge-action"))).toEqual([
+      "register_payment",
+      "correct_amount",
+      "change_due_date",
+      "correct_data",
+      "void",
+    ]);
+
+    await user.click(within(actionRow("void")).getByRole("button", { name: "Anular cobro…" }));
+    expect(await screen.findByTestId("ops-void-no-reissue")).toBeInTheDocument();
   });
 
   describe.each([

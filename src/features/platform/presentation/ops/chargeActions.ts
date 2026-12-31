@@ -130,6 +130,14 @@ export function otherActiveOfPeriod<T extends { periodKey: string; status: strin
   return invoices && (invoices.find((i) => i.periodKey === periodKey && i.status !== "void") ?? null);
 }
 
+/** Todas las facturas del cobro están canceladas; `false` si no tiene o aún no se conocen. */
+export function onlyCancelledInvoices(
+  documents: ReadonlyArray<{ kind: string; status: string }> | undefined,
+): boolean {
+  const invoices = documents?.filter((d) => d.kind === "I") ?? [];
+  return invoices.length > 0 && invoices.every((d) => d.status === "cancelled");
+}
+
 /** Alguna factura del cobro se timbró, en cualquier estado; `undefined` si no se conocen. */
 export function wasInvoiced(
   documents: ReadonlyArray<{ kind: string; uuid: string | null }> | undefined,
