@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   central,
+  EXIT_UNCONFIRMED_ROW,
   SERVICE_ENDED_ROW,
   VISIT_ROWS,
   visitsEnvelope,
@@ -69,6 +70,15 @@ describe("describeVisit", () => {
       "Sin dato",
       "6 h, al último dato",
       "Se canceló el servicio GPS. No es una salida.",
+    ]);
+  });
+
+  it("salida sin confirmar: ni «Sigue dentro» ni hora de salida", () => {
+    expect(read(EXIT_UNCONFIRMED_ROW)).toEqual([
+      "12 ene, 09:20",
+      "Sin dato",
+      "2 h, al último dato",
+      "(i) El último dato fue fuera. Falta confirmar la salida.",
     ]);
   });
 
@@ -145,6 +155,9 @@ describe("describeRecentVisit", () => {
     expect(recent(4)).toBe("entró 07:40 · salió 09:15");
     expect(recent(8)).toBe("entró 10 ene, 08:30 · salió 15:00 · con hueco");
     expect(recent(2)).toBe("entró 09:20 · sin dato");
+    expect(recent(2, { status: "exit_unconfirmed" })).toBe(
+      "entró 09:20 · sin dato",
+    );
     expect(recent(11)).toBe("sin dato · salió 8 ene, 14:20");
     expect(recent(0)).toBe("entró aprox. 11:30 · sigue dentro");
     expect(recent(6)).toBe("entró 11 ene, 10:05 · salió aprox. 14:20");

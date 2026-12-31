@@ -4,6 +4,7 @@ import {
   DEFAULT_VISIT_FILTERS,
   hasVisitFilters,
   readVisitFilters,
+  readVisitPage,
   resolveVisitRange,
   visitFiltersSummary,
   visitRangeErrors,
@@ -98,6 +99,19 @@ describe("filtros en la dirección", () => {
       geofenceId: PLACE,
       period: { kind: "last30" },
     });
+  });
+
+  it.each([
+    ["", 1],
+    ["page=2", 2],
+    ["page=100000", 100_000],
+    ["page=100001", 1],
+    ["page=0", 1],
+    ["page=-3", 1],
+    ["page=abc", 1],
+    ["page=Infinity", 1],
+  ])("«%s» abre la página %i", (search, page) => {
+    expect(readVisitPage(new URLSearchParams(search))).toBe(page);
   });
 
   it("cambiar solo el periodo ya cuenta como filtro", () => {

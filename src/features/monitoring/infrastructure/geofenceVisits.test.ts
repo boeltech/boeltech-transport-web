@@ -83,6 +83,21 @@ describe("entradas y salidas en monitoringApi", () => {
       dataUntil: "2027-01-12T20:15:00.000Z",
     });
     expect(list.emptyReason).toBeNull();
+    expect(list.recordingEnabled).toBe(true);
+  });
+
+  it.each([
+    [false, false],
+    [undefined, true],
+  ])("`recording_enabled` %s se lee como %s", async (sent, read) => {
+    client.get.mockResolvedValue(
+      visitsEnvelope(VISIT_ROWS, { recording_enabled: sent }),
+    );
+    const list = await monitoringApi.getGeofenceVisits({
+      from: "2027-01-06",
+      to: "2027-01-12",
+    });
+    expect(list.recordingEnabled).toBe(read);
   });
 
   it("lee las opciones de los filtros, también las eliminadas", async () => {

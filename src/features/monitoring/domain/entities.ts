@@ -100,12 +100,14 @@ export interface FleetPlace {
 }
 
 /**
- * `no_recent_data`: abierta, sin dato reciente. `exited`: salida firme.
+ * `no_recent_data`: abierta, sin dato reciente. `exit_unconfirmed`: abierta, con el último
+ * dato fuera y la salida sin confirmar. `exited`: salida firme.
  * `closed`: terminó por otro motivo, sin salida.
  */
 export type GeofenceVisitStatus =
   | "inside"
   | "no_recent_data"
+  | "exit_unconfirmed"
   | "exited"
   | "closed";
 
@@ -162,6 +164,8 @@ export interface GeofenceVisitsList {
   items: GeofenceVisit[];
   pagination: GpsAlertsPagination;
   tracking: { available: boolean; dataUntil: string | null };
+  /** `false`: hoy no se registran entradas ni salidas. */
+  recordingEnabled: boolean;
   /** Solo con `total` en 0. */
   emptyReason: GeofenceVisitsEmptyReason | null;
 }

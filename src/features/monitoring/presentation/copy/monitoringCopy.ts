@@ -414,6 +414,8 @@ export const monitoringCopy = {
     notes: {
       noRecentData: (age: string) =>
         `Último dato dentro, ${age}. No sabemos si sigue.`,
+      exitUnconfirmed:
+        "El último dato fue fuera. Falta confirmar la salida.",
       gap: "Con hueco: hubo un tramo sin datos. Pudo salir y volver.",
       alreadyInside: "Ya estaba dentro cuando empezó el registro.",
       corrected: "Corregida con datos atrasados.",
@@ -466,6 +468,8 @@ export const monitoringCopy = {
       since
         ? `El rastreo no responde. Ves lo guardado hasta ${since}.`
         : "El rastreo no responde. Ves lo guardado.",
+    recordingOffTitle: "El registro de entradas y salidas no está activo",
+    recordingOff: "El registro no está activo. Ves lo guardado.",
     emptyTitle: "Aún no hay entradas ni salidas",
     emptyBody:
       "Aparecen cuando una unidad pasa 5 min o más en un patio o cliente. No se calculan las anteriores.",

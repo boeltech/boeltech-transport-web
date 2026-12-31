@@ -32,6 +32,7 @@ import {
   DEFAULT_VISIT_FILTERS,
   hasVisitFilters,
   readVisitFilters,
+  readVisitPage,
   resolveVisitRange,
   visitFiltersSummary,
   writeVisitFilters,
@@ -83,7 +84,7 @@ function Message({
       className="flex min-h-72 flex-col items-center justify-center gap-2 px-6 py-12 text-center md:rounded-xl md:border md:border-border md:bg-card"
       data-testid={testId}
     >
-      <h2 className="text-base font-semibold leading-6">{title}</h2>
+      <h2 className="text-balance text-base font-semibold leading-6">{title}</h2>
       {body ? (
         <p className="max-w-md text-balance text-sm text-muted-foreground">{body}</p>
       ) : null}
@@ -160,7 +161,7 @@ export function GeofenceVisitsPage() {
     () => readVisitFilters(params, today),
     [params, today],
   );
-  const page = Math.max(1, Math.trunc(Number(params.get("page"))) || 1);
+  const page = readVisitPage(params);
   const query = useGeofenceVisits(
     {
       vehicleId: filters.vehicleId ?? undefined,
@@ -223,6 +224,17 @@ export function GeofenceVisitsPage() {
       : (pendingName ?? copy.filters.placeUnavailable),
   });
 
+  let notice: { testId: string; text: string } | null = null;
+  if (data && !data.recordingEnabled && data.items.length > 0) {
+    // Sin registro no hay nada nuevo, responda o no el rastreo.
+    notice = { testId: "visits-recording-off", text: copy.recordingOff };
+  } else if (data && !data.tracking.available) {
+    notice = {
+      testId: "visits-tracking-down",
+      text: trackingDownText(data.tracking.dataUntil, nowMs),
+    };
+  }
+
   let errorTitle: string = copy.loadError;
   if (notEntitled) errorTitle = monitoringCopy.fleet.errorNotEntitled;
   else if (disabled) errorTitle = monitoringCopy.fleet.errorDisabled;
@@ -243,6 +255,13 @@ export function GeofenceVisitsPage() {
             <Link to={GEOFENCES_PATH}>{copy.goToGeofences}</Link>
           </Button>
         }
+      />
+    );
+  } else if (emptyReason === "no_visits_yet" && !data?.recordingEnabled) {
+    content = (
+      <Message
+        testId="visits-recording-off-empty"
+        title={copy.recordingOffTitle}
       />
     );
   } else if (emptyReason === "no_visits_yet") {
@@ -347,14 +366,14 @@ export function GeofenceVisitsPage() {
             </Button>
           </p>
         ) : null}
-        {data && !data.tracking.available ? (
+        {notice ? (
           <p
             role="status"
             className="flex gap-2 rounded-sm border-l-4 border-l-warning bg-warning-soft px-3 py-2 text-sm text-warning-soft-foreground"
-            data-testid="visits-tracking-down"
+            data-testid={notice.testId}
           >
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {trackingDownText(data.tracking.dataUntil, nowMs)}
+            {notice.text}
           </p>
         ) : null}
         {hasFailed ? (

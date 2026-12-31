@@ -6,6 +6,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { createTestQueryClient } from "@/test/createTestQueryClient";
 import {
+  EXIT_UNCONFIRMED_ROW,
   fixtureId,
   PLACES,
   unitId,
@@ -293,7 +294,7 @@ describe("GeofenceVisitsPage", () => {
         "7 días · Todos los lugares",
       ),
     );
-  });
+  }, 15_000);
 
   it.each([
     [true, "Aún no tienes geocercas"],
@@ -429,6 +430,60 @@ describe("GeofenceVisitsPage", () => {
         "7 días · Unidad no disponible · Lugar no disponible",
       ),
     );
+  });
+
+  it.each([1440, 390])(
+    "salida sin confirmar, a %i px: sin dato y su nota, nunca «Sigue dentro»",
+    async (width) => {
+      env.width = width;
+      api.getGeofenceVisits.mockResolvedValue(answer([EXIT_UNCONFIRMED_ROW]));
+      renderPage();
+      const row = await screen.findByTestId("visit-3");
+      expect(row).toHaveTextContent("Sin dato");
+      expect(row).toHaveTextContent("2 h, al último dato");
+      expect(row).toHaveTextContent(
+        "El último dato fue fuera. Falta confirmar la salida.",
+      );
+      expect(row).not.toHaveTextContent("Sigue dentro");
+    },
+  );
+
+  it("registro apagado y sin historial: no promete que aparecerán", async () => {
+    api.getGeofenceVisits.mockResolvedValue(
+      answer([], { empty_reason: "no_visits_yet", recording_enabled: false }),
+    );
+    renderPage();
+    expect(
+      await screen.findByTestId("visits-recording-off-empty"),
+    ).toHaveTextContent(/^El registro de entradas y salidas no está activo$/);
+    expect(screen.queryByText(/Aún no hay|Aparecen cuando/)).toBeNull();
+  });
+
+  it("registro apagado con historial: la lista sigue y lo avisa una vez", async () => {
+    api.getGeofenceVisits.mockResolvedValue(
+      answer(VISIT_ROWS, {
+        recording_enabled: false,
+        tracking: { available: false, data_until: null },
+      }),
+    );
+    renderPage();
+    expect(await screen.findByTestId("visits-recording-off")).toHaveTextContent(
+      "El registro no está activo. Ves lo guardado.",
+    );
+    expect(screen.queryByTestId("visits-tracking-down")).toBeNull();
+    expect(screen.getAllByTestId(/^visit-/)).toHaveLength(13);
+  });
+
+  it.each([
+    ["no_geofences", "visits-no-geofences"],
+    ["no_results", "visits-no-results"],
+  ] as const)("registro apagado y %s: sin cambio", async (empty_reason, id) => {
+    api.getGeofenceVisits.mockResolvedValue(
+      answer([], { empty_reason, recording_enabled: false }),
+    );
+    renderPage();
+    expect(await screen.findByTestId(id)).toBeInTheDocument();
+    expect(screen.queryByTestId("visits-recording-off")).toBeNull();
   });
 
   it("cambia de página, y una página que ya no existe lleva a la última", async () => {

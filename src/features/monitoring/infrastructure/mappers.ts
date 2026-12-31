@@ -113,6 +113,8 @@ export interface ApiGeofenceVisitsEnvelope {
   data: ApiGeofenceVisit[];
   pagination: ApiGpsAlertsListEnvelope["pagination"];
   tracking: { available: boolean; data_until: string | null };
+  /** Un API anterior no lo manda. */
+  recording_enabled?: boolean;
   empty_reason: GeofenceVisitsEmptyReason | null;
 }
 
@@ -368,6 +370,7 @@ export function mapGeofenceVisitsList(
       available: raw.tracking.available,
       dataUntil: raw.tracking.data_until,
     },
+    recordingEnabled: raw.recording_enabled ?? true,
     emptyReason: raw.empty_reason,
   };
 }

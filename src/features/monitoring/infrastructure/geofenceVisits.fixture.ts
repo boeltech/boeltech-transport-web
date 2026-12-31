@@ -174,6 +174,12 @@ export const VISIT_ROWS: ApiGeofenceVisit[] = [
   }),
 ];
 
+/** V-03, cuando el último dato fue fuera y la salida no está confirmada. */
+export const EXIT_UNCONFIRMED_ROW: ApiGeofenceVisit = {
+  ...VISIT_ROWS[2]!,
+  status: "exit_unconfirmed",
+};
+
 /** 1C: otra empresa, fuera de «7 días». */
 export const SERVICE_ENDED_ROW = visit("14", "V-01", PLACES.laurel, {
   status: "closed",
@@ -197,6 +203,7 @@ export function visitsEnvelope(
       total_pages: data.length > 0 ? 1 : 0,
     },
     tracking: { available: true, data_until: VISITS_NOW },
+    recording_enabled: true,
     empty_reason: data.length > 0 ? null : "no_results",
     ...overrides,
   };

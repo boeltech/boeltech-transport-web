@@ -106,6 +106,15 @@ export function readVisitFilters(
   };
 }
 
+/** La mayor que acepta el API. */
+const MAX_PAGE = 100_000;
+
+/** Página de la dirección; fuera de rango, la primera. */
+export function readVisitPage(params: URLSearchParams): number {
+  const page = Math.trunc(Number(params.get("page")));
+  return page >= 1 && page <= MAX_PAGE ? page : 1;
+}
+
 export function writeVisitFilters(
   { vehicleId, geofenceId, type, period }: VisitFilters,
   page = 1,

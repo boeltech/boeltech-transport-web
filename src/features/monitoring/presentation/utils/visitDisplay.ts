@@ -119,6 +119,9 @@ function describeNotes(visit: GeofenceVisit, nowMs: number): VisitNote[] {
     const age = formatRelativeTime(visit.lastInsideAt, nowMs).toLowerCase();
     notes.push({ text: copy.notes.noRecentData(keepTogether(age)), isDoubt: true });
   }
+  if (visit.status === "exit_unconfirmed") {
+    notes.push({ text: copy.notes.exitUnconfirmed, isDoubt: true });
+  }
   if (visit.status === "closed" && visit.closeReason) {
     notes.push({
       text: copy.notes.closed[visit.closeReason](
