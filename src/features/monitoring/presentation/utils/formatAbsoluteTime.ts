@@ -1,11 +1,15 @@
 /**
- * Timestamp absoluto locale es-MX (PRD D27).
+ * Timestamp absoluto locale es-MX (PRD D27). Sin `timeZone` usa la de la computadora.
  */
 
-export function formatAbsoluteTime(iso: string | null | undefined): string {
+export function formatAbsoluteTime(
+  iso: string | null | undefined,
+  timeZone?: string,
+): string {
   if (!iso) return "—";
   try {
     return new Intl.DateTimeFormat("es-MX", {
+      timeZone,
       day: "2-digit",
       month: "short",
       year: "numeric",

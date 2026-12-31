@@ -3,7 +3,7 @@ import type { FleetVehiclePosition } from "../../domain";
 import { buildFleetUnitDetail, cleanFleetAddress } from "./fleetUnitDetail";
 import { buildFleetUnits } from "./fleetUnits";
 
-const nowMs = new Date(2027, 0, 12, 14, 20).getTime();
+const nowMs = new Date("2027-01-12T14:20:00-06:00").getTime();
 const minutesAgo = (n: number) => new Date(nowMs - n * 60_000).toISOString();
 
 function detail(
@@ -39,7 +39,7 @@ function detail(
 const stale = { status: "stale", recordedAt: minutesAgo(42) } as const;
 const offline = {
   status: "offline",
-  recordedAt: new Date(2027, 0, 10, 18, 5).toISOString(),
+  recordedAt: new Date("2027-01-10T18:05:00-06:00").toISOString(),
   batteryPct: null,
   odometerKm: null,
   address: null,

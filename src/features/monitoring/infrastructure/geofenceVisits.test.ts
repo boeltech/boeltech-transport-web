@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { client } = vi.hoisted(() => ({ client: { get: vi.fn() } }));
+
+vi.mock("@shared/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/api")>()),
+  apiClient: client,
+}));
+
+import {
+  VISIT_FILTERS,
+  VISIT_ROWS,
+  visitsEnvelope,
+} from "./geofenceVisits.fixture";
+import { mapFleetVehiclePosition, type ApiFleetVehiclePosition } from "./mappers";
+import { monitoringApi } from "./monitoringApi";
+
+describe("entradas y salidas en monitoringApi", () => {
+  beforeEach(() => client.get.mockReset());
+
+  it("manda los filtros del contrato y lee la respuesta", async () => {
+    client.get.mockResolvedValue(
+      visitsEnvelope(VISIT_ROWS, {
+        tracking: { available: false, data_until: "2027-01-12T20:15:00.000Z" },
+      }),
+    );
+    const list = await monitoringApi.getGeofenceVisits({
+      vehicleId: "v-V-15",
+      geofenceId: "g-vallarin",
+      type: "client",
+      from: "2027-01-06",
+      to: "2027-01-12",
+      page: 2,
+      pageSize: 50,
+    });
+
+    expect(client.get).toHaveBeenCalledWith("/monitoring/geofences/visits", {
+      params: {
+        vehicle_id: "v-V-15",
+        geofence_id: "g-vallarin",
+        type: "client",
+        from: "2027-01-06",
+        to: "2027-01-12",
+        page: 2,
+        page_size: 50,
+      },
+    });
+    expect(list.items).toHaveLength(13);
+    expect(list.items[0]).toEqual({
+      id: "1",
+      vehicle: { id: "v-V-15", economicNumber: "V-15" },
+      place: {
+        geofenceId: "g-vallarin",
+        name: "CEDIS Vallarín",
+        type: "client",
+        deleted: false,
+      },
+      status: "inside",
+      entry: {
+        at: "2027-01-12T17:30:00.000Z",
+        approximate: true,
+        notBefore: "2027-01-12T17:05:00.000Z",
+      },
+      exit: null,
+      lastInsideAt: "2027-01-12T20:15:00.000Z",
+      closedAt: null,
+      closeReason: null,
+      durationMin: 165,
+      durationApproximate: true,
+      hasGap: false,
+      isCorrected: false,
+    });
+    expect(list.pagination).toEqual({
+      page: 1,
+      pageSize: 50,
+      total: 13,
+      totalPages: 1,
+    });
+    expect(list.tracking).toEqual({
+      available: false,
+      dataUntil: "2027-01-12T20:15:00.000Z",
+    });
+    expect(list.emptyReason).toBeNull();
+  });
+
+  it("lee las opciones de los filtros, también las eliminadas", async () => {
+    client.get.mockResolvedValue({ data: VISIT_FILTERS });
+    const options = await monitoringApi.getGeofenceVisitFilters();
+
+    expect(client.get).toHaveBeenCalledWith(
+      "/monitoring/geofences/visits/filters",
+    );
+    expect(options.vehicles).toContainEqual({
+      id: "v-V-14",
+      economicNumber: "V-14",
+    });
+    expect(options.places).toContainEqual({
+      geofenceId: "g-olmo",
+      name: "Pensión Olmo",
+      type: "yard",
+      deleted: true,
+    });
+  });
+
+  it("lee `place.since`; ausente o nulo no se inventa", () => {
+    const place = {
+      geofence_id: "g1",
+      name: "Planta Sur",
+      type: "client",
+      more_count: 0,
+      basis: "current" as const,
+    };
+    const since = { at: "2027-01-12T16:05:00.000Z", approximate: false };
+    const map = (value: object) =>
+      mapFleetVehiclePosition({ place: value } as ApiFleetVehiclePosition).place
+        ?.since;
+
+    expect(map({ ...place, since })).toEqual(since);
+    expect(map({ ...place, since: null })).toBeNull();
+    expect(map(place)).toBeNull();
+  });
+});

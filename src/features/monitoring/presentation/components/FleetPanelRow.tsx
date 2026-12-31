@@ -77,8 +77,11 @@ export function FleetPanelRow({
             <span className="truncate">{unit.detail}</span>
           </span>
         ) : (
-          <span className="block truncate text-xs leading-5 tabular-nums text-muted-foreground">
-            {unit.detail}
+          <span className="flex text-xs leading-5 tabular-nums text-muted-foreground">
+            <span className="min-w-0 truncate">{unit.detail}</span>
+            {unit.detailSince ? (
+              <span className="shrink-0 whitespace-pre"> {unit.detailSince}</span>
+            ) : null}
           </span>
         )}
       </span>

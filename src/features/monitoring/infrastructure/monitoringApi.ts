@@ -14,6 +14,9 @@ import type {
   GeofencePayload,
   GeofencesList,
   GeofenceUpdatePayload,
+  GeofenceVisitFilterOptions,
+  GeofenceVisitsList,
+  GeofenceVisitsQuery,
   GpsAlertMarkReadResult,
   GpsAlertSettings,
   GpsAlertSettingsUpdateItem,
@@ -31,6 +34,8 @@ import {
   mapFleetPositions,
   mapGeofence,
   mapGeofencesList,
+  mapGeofenceVisitFilters,
+  mapGeofenceVisitsList,
   mapGpsAlertMarkRead,
   mapGpsAlertSettings,
   mapGpsAlertsList,
@@ -43,6 +48,8 @@ import {
   type ApiFleetPositionsResponse,
   type ApiGeofence,
   type ApiGeofencesResponse,
+  type ApiGeofenceVisitFiltersResponse,
+  type ApiGeofenceVisitsEnvelope,
   type ApiGpsAlertMarkReadResponse,
   type ApiGpsAlertSettingsResponse,
   type ApiGpsAlertsListEnvelope,
@@ -107,6 +114,33 @@ export const monitoringApi = {
     await apiClient.delete(
       `/monitoring/geofences/${encodeURIComponent(geofenceId)}`,
     );
+  },
+
+  getGeofenceVisits: async (
+    query: GeofenceVisitsQuery,
+  ): Promise<GeofenceVisitsList> => {
+    const raw = await apiClient.get<ApiGeofenceVisitsEnvelope>(
+      "/monitoring/geofences/visits",
+      {
+        params: {
+          vehicle_id: query.vehicleId,
+          geofence_id: query.geofenceId,
+          type: query.type,
+          from: query.from,
+          to: query.to,
+          page: query.page,
+          page_size: query.pageSize,
+        },
+      },
+    );
+    return mapGeofenceVisitsList(raw);
+  },
+
+  getGeofenceVisitFilters: async (): Promise<GeofenceVisitFilterOptions> => {
+    const raw = await apiClient.get<
+      ApiSingleResponse<ApiGeofenceVisitFiltersResponse>
+    >("/monitoring/geofences/visits/filters");
+    return mapGeofenceVisitFilters(raw.data);
   },
 
   getFleetHistory: async (

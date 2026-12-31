@@ -9,11 +9,20 @@ import {
   type FleetVehiclePosition,
   type Geofence,
 } from "../../domain";
+import {
+  VISIT_ROWS,
+  visitsEnvelope,
+} from "../../infrastructure/geofenceVisits.fixture";
+import { mapGeofenceVisitsList } from "../../infrastructure/mappers";
 import type { GeofenceMapViewProps } from "../components/GeofenceMapView";
 import { GeofencesPage } from "./GeofencesPage";
 
 const { api, session, env, map } = vi.hoisted(() => ({
-  api: { getGeofences: vi.fn(), getFleetPositions: vi.fn() },
+  api: {
+    getGeofences: vi.fn(),
+    getFleetPositions: vi.fn(),
+    getGeofenceVisits: vi.fn(),
+  },
   session: { canEdit: true },
   env: { token: "pk.test", isMobile: false },
   map: { mounts: 0, props: null as unknown },
@@ -100,6 +109,9 @@ const fleet = (positions: FleetVehiclePosition[]) => ({
   fetchedAt: new Date().toISOString(),
 });
 
+const visits = (rows: typeof VISIT_ROWS) =>
+  mapGeofenceVisitsList(visitsEnvelope(rows));
+
 let queryClient: QueryClient;
 
 function renderPage(entry = "/monitoring/geofences") {
@@ -137,6 +149,7 @@ describe("GeofencesPage", () => {
       limit: 200,
     });
     api.getFleetPositions.mockReset().mockResolvedValue(fleet([unit("ECO-203")]));
+    api.getGeofenceVisits.mockReset().mockResolvedValue(visits([]));
     window.matchMedia = (query: string) => ({
       ...originalMatchMedia(query),
       matches: query.includes("max-width") === env.isMobile,
@@ -213,6 +226,60 @@ describe("GeofencesPage", () => {
       "1 más tiene aquí su última posición conocida, de hace 3 h. No sabemos si sigue.",
     );
     expect(here).not.toHaveTextContent("3 unidades");
+  });
+
+  describe("entradas y salidas en la ficha", () => {
+    it("muestra tres y lleva a la página con el lugar elegido", async () => {
+      api.getGeofenceVisits.mockResolvedValue(
+        visits([VISIT_ROWS[1]!, VISIT_ROWS[4]!, VISIT_ROWS[8]!]),
+      );
+      renderPage("/monitoring/geofences/g1");
+      const recent = await screen.findByTestId("geofence-recent-visits");
+      await waitFor(() =>
+        expect(within(recent).getAllByRole("listitem")).toHaveLength(3),
+      );
+      expect(within(recent).getAllByRole("listitem")[0]).toHaveTextContent(
+        /^V-14 · entró .*10:05 · sigue dentro$/,
+      );
+      expect(
+        within(recent).getByRole("link", {
+          name: "Ver todas las entradas y salidas de Planta Sur",
+        }),
+      ).toHaveAttribute(
+        "href",
+        "/monitoring/geofences/visits?geofence_id=g1",
+      );
+      const query = api.getGeofenceVisits.mock.lastCall?.[0];
+      expect(query).toMatchObject({ geofenceId: "g1", pageSize: 3 });
+      // 31 días contando ambos extremos: el máximo que acepta el API.
+      expect(
+        (Date.parse(query.to) - Date.parse(query.from)) / 86_400_000,
+      ).toBe(30);
+    });
+
+    it("sin visitas el bloque no aparece; el acceso de la franja sí", async () => {
+      renderPage("/monitoring/geofences/g1");
+      await screen.findByTestId("geofence-detail");
+      await waitFor(() =>
+        expect(screen.queryByTestId("geofence-recent-visits")).toBeNull(),
+      );
+      expect(screen.getByTestId("geofences-view-visits")).toHaveAttribute(
+        "href",
+        "/monitoring/geofences/visits",
+      );
+    });
+
+    it("si falla no dice que está vacío y conserva «Ver todas»", async () => {
+      api.getGeofenceVisits.mockRejectedValue(new Error("500"));
+      renderPage("/monitoring/geofences/g1");
+      const recent = await screen.findByTestId("geofence-recent-visits");
+      await waitFor(() =>
+        expect(recent).toHaveTextContent(
+          "No se pudieron cargar las entradas y salidas",
+        ),
+      );
+      expect(within(recent).getByRole("link")).toBeInTheDocument();
+    });
   });
 
   it("si no se pudieron leer las geocercas de la flota, no da cifras", async () => {

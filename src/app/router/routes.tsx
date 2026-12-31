@@ -207,6 +207,13 @@ const GeofencesPage = lazyWithRetry(() =>
     default: m.GeofencesPage,
   })),
 );
+const GeofenceVisitsPage = lazyWithRetry(() =>
+  import("@features/monitoring/presentation/pages/GeofenceVisitsPage").then(
+    (m) => ({
+      default: m.GeofenceVisitsPage,
+    }),
+  ),
+);
 const AlertSettingsPage = lazyWithRetry(() =>
   import("@features/monitoring/presentation/pages/AlertSettingsPage").then(
     (m) => ({
@@ -850,6 +857,11 @@ export const router = createBrowserRouter([
                   {
                     path: "/monitoring/alerts",
                     element: withSuspense(AlertsListPage),
+                  },
+                  {
+                    // Página propia: no carga el mapa de Geocercas.
+                    path: "/monitoring/geofences/visits",
+                    element: withSuspense(GeofenceVisitsPage),
                   },
                   {
                     // Una sola página para lista, ficha y formulario: no se recarga el mapa.

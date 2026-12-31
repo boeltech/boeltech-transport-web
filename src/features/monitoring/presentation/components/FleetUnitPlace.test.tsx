@@ -10,7 +10,7 @@ import { FleetUnitDetail } from "./FleetUnitDetail";
 
 vi.mock("@features/monitoring/infrastructure", () => ({ monitoringApi: {} }));
 
-const nowMs = new Date(2027, 0, 12, 14, 20).getTime();
+const nowMs = new Date("2027-01-12T14:20:00-06:00").getTime();
 const minutesAgo = (n: number) => new Date(nowMs - n * 60_000).toISOString();
 const place = {
   geofenceId: "g1",
@@ -86,6 +86,35 @@ describe("Mapa de flota · lugar de la unidad", () => {
     expect(address()).toHaveTextContent(
       "Planta SurDirección aproximadaCarretera Federal 57 km 12",
     );
+  });
+
+  it("detenida: el renglón dice desde cuándo, exacto o aproximado", () => {
+    renderUnit({
+      place: { ...place, since: { at: "2027-01-12T16:05:00Z", approximate: false } },
+    });
+    expect(row()).toHaveTextContent("En Planta Sur desde las 10:05");
+  });
+
+  it("detenida desde otro día, con hora aproximada", () => {
+    renderUnit({
+      place: { ...place, since: { at: "2027-01-10T14:30:00Z", approximate: true } },
+    });
+    expect(row()).toHaveTextContent("desde el 10 ene, aprox. 08:30");
+  });
+
+  it.each<[string, Partial<FleetVehiclePosition>, boolean]>([
+    ["sin entrada confirmada", { place: { ...place, since: null } }, false],
+    ["en movimiento", { movementStatus: "moving", speedKmh: 40 }, false],
+    ["con dato viejo", old, false],
+    ["con alerta sin leer", { unreadAlertCount: 1 }, false],
+    ["con el rastreo caído", {}, true],
+  ])("%s no dice «desde»", (_, overrides, trackingDown) => {
+    const since = { at: "2027-01-12T16:05:00Z", approximate: false };
+    renderUnit(
+      { place: { ...place, since }, ...overrides },
+      { trackingDown },
+    );
+    expect(row()).not.toHaveTextContent("desde");
   });
 
   it("dato viejo: la ficha dice que es su última posición y la fila no lo afirma", () => {

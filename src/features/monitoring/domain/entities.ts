@@ -81,6 +81,12 @@ export interface GeofenceUpdatePayload extends GeofencePayload {
   expectedVersion: number;
 }
 
+/** Hora de entrada de una visita abierta y confirmada. */
+export interface FleetPlaceSince {
+  at: string;
+  approximate: boolean;
+}
+
 /** Lugar que el servidor asigna a una unidad detenida o sin señal actual. */
 export interface FleetPlace {
   geofenceId: string;
@@ -89,6 +95,91 @@ export interface FleetPlace {
   /** Otras geocercas que también la contienen. */
   moreCount: number;
   basis: "current" | "last_known";
+  /** `null`: no se conoce la entrada o aún no se confirma. */
+  since?: FleetPlaceSince | null;
+}
+
+/**
+ * `no_recent_data`: abierta, sin dato reciente. `exited`: salida firme.
+ * `closed`: terminó por otro motivo, sin salida.
+ */
+export type GeofenceVisitStatus =
+  | "inside"
+  | "no_recent_data"
+  | "exited"
+  | "closed";
+
+export type GeofenceVisitCloseReason =
+  | "unlinked"
+  | "geofence_changed"
+  | "geofence_deleted"
+  | "service_ended";
+
+export interface GeofenceVisitMoment {
+  at: string;
+  approximate: boolean;
+  /** Solo si es aproximada: la otra orilla del rango. */
+  notBefore: string | null;
+}
+
+export interface GeofenceVisitPlace {
+  geofenceId: string;
+  name: string;
+  type: GeofenceTypeCode;
+  deleted: boolean;
+}
+
+export interface GeofenceVisitVehicle {
+  id: string;
+  economicNumber: string;
+}
+
+export interface GeofenceVisit {
+  id: string;
+  vehicle: GeofenceVisitVehicle;
+  place: GeofenceVisitPlace;
+  status: GeofenceVisitStatus;
+  /** `null`: ya estaba dentro cuando empezó el registro. */
+  entry: GeofenceVisitMoment | null;
+  /** Solo con `exited`. */
+  exit: GeofenceVisitMoment | null;
+  lastInsideAt: string;
+  /** Hora de la nota, no de una salida. */
+  closedAt: string | null;
+  closeReason: GeofenceVisitCloseReason | null;
+  durationMin: number | null;
+  durationApproximate: boolean;
+  hasGap: boolean;
+  isCorrected: boolean;
+}
+
+export type GeofenceVisitsEmptyReason =
+  | "no_geofences"
+  | "no_visits_yet"
+  | "no_results";
+
+export interface GeofenceVisitsList {
+  items: GeofenceVisit[];
+  pagination: GpsAlertsPagination;
+  tracking: { available: boolean; dataUntil: string | null };
+  /** Solo con `total` en 0. */
+  emptyReason: GeofenceVisitsEmptyReason | null;
+}
+
+export interface GeofenceVisitsQuery {
+  vehicleId?: string;
+  geofenceId?: string;
+  type?: GeofenceTypeCode;
+  /** `YYYY-MM-DD`, días de la hora del Centro, ambos incluidos. */
+  from: string;
+  to: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface GeofenceVisitFilterOptions {
+  vehicles: GeofenceVisitVehicle[];
+  places: GeofenceVisitPlace[];
 }
 
 export interface FleetVehiclePosition extends GpsParityFields {
@@ -222,6 +313,20 @@ export const ALERTS_LIST_PATH = "/monitoring/alerts";
 export const ALERT_SETTINGS_PATH = "/monitoring/settings";
 export const GEOFENCES_PATH = "/monitoring/geofences";
 export const GEOFENCE_NEW_PATH = `${GEOFENCES_PATH}/new`;
+
+export const GEOFENCE_VISITS_PATH = `${GEOFENCES_PATH}/visits`;
+
+/** «Entradas y salidas», ya filtrada por lugar o por unidad. */
+export function geofenceVisitsPath(filter?: {
+  geofenceId?: string;
+  vehicleId?: string;
+}): string {
+  const params = new URLSearchParams();
+  if (filter?.vehicleId) params.set("vehicle_id", filter.vehicleId);
+  if (filter?.geofenceId) params.set("geofence_id", filter.geofenceId);
+  const search = params.toString();
+  return search ? `${GEOFENCE_VISITS_PATH}?${search}` : GEOFENCE_VISITS_PATH;
+}
 
 export function geofencePath(geofenceId: string): string {
   return `${GEOFENCES_PATH}/${encodeURIComponent(geofenceId)}`;
@@ -365,6 +470,12 @@ export const monitoringQueryKeys = {
   all: ["monitoring"] as const,
   fleetPositions: () => [...monitoringQueryKeys.all, "fleet-positions"] as const,
   geofences: () => [...monitoringQueryKeys.all, "geofences"] as const,
+  geofenceVisits: () =>
+    [...monitoringQueryKeys.all, "geofence-visits"] as const,
+  geofenceVisitsList: (query: GeofenceVisitsQuery) =>
+    [...monitoringQueryKeys.geofenceVisits(), "list", query] as const,
+  geofenceVisitFilters: () =>
+    [...monitoringQueryKeys.geofenceVisits(), "filters"] as const,
   gpsDevice: (vehicleId: string) =>
     [...monitoringQueryKeys.all, "gps-device", vehicleId] as const,
   fleetHistory: (vehicleId: string, from: string, to: string) =>

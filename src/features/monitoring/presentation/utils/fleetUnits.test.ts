@@ -9,7 +9,7 @@ import {
   searchFleetUnits,
 } from "./fleetUnits";
 
-const now = new Date(2027, 0, 12, 14, 20);
+const now = new Date("2027-01-12T14:20:00-06:00");
 const nowMs = now.getTime();
 const minutesAgo = (n: number) => new Date(nowMs - n * 60_000).toISOString();
 
@@ -70,7 +70,7 @@ const stale = { status: "stale", stale: true, recordedAt: minutesAgo(42) } as co
 const offline = {
   status: "offline",
   stale: true,
-  recordedAt: new Date(2027, 0, 10, 18, 5).toISOString(),
+  recordedAt: new Date("2027-01-10T18:05:00-06:00").toISOString(),
 } as const;
 const waiting = {
   status: "offline",
@@ -190,7 +190,7 @@ describe("motivo de atención", () => {
   });
 
   it("si la última señal es de ayer, lleva la fecha", () => {
-    const recordedAt = new Date(2027, 0, 11, 18, 5).toISOString();
+    const recordedAt = new Date("2027-01-11T18:05:00-06:00").toISOString();
     expect(detail({ ...stale, recordedAt }, [])).toMatch(/última 11 ene.?, 18:05/);
   });
 });
@@ -208,7 +208,7 @@ describe("dato viejo", () => {
       build([position("A", { movementStatus: "stopped", recordedAt })])[0]
         .detail;
     expect(detailOf(minutesAgo(42))).toBe("Detenida · último reporte 13:38");
-    expect(detailOf(new Date(2027, 0, 11, 23, 50).toISOString())).toMatch(
+    expect(detailOf(new Date("2027-01-11T23:50:00-06:00").toISOString())).toMatch(
       /^Detenida · último reporte 11 ene.?, 23:50$/,
     );
   });

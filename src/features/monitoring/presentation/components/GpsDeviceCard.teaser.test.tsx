@@ -142,6 +142,10 @@ describe("GpsDeviceCard — teaser F3 (X11)", () => {
 
     renderCard();
     await screen.findByText("En línea");
+    expect(screen.getByTestId("gps-view-visits")).toHaveAttribute(
+      "href",
+      "/monitoring/geofences/visits?vehicle_id=v-1",
+    );
     const report = screen.queryByTestId("gps-device-status-report");
     if (shown) expect(report).toHaveTextContent(/^último reporte \d{2}:\d{2}$/);
     else expect(report).toBeNull();

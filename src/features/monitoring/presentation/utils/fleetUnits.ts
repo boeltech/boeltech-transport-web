@@ -2,6 +2,7 @@ import type { FleetVehiclePosition, GpsAlert } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import { formatRelativeTime } from "./formatRelativeTime";
 import { formatClockTime, formatShortDateTime } from "./formatClockTime";
+import { formatSince } from "./formatSince";
 
 const MINUTE_MS = 60_000;
 
@@ -25,6 +26,8 @@ export interface FleetUnit {
   readonly needsAttention: boolean;
   /** Tercera línea de la fila. */
   readonly detail: string;
+  /** Final de esa línea, que nunca se corta: «desde las 10:05». */
+  readonly detailSince: string | null;
   readonly age: string;
   readonly hasLocation: boolean;
 }
@@ -97,14 +100,16 @@ function alertReason(
   return type;
 }
 
-function resolveDetail(params: {
+interface DetailParams {
   position: FleetVehiclePosition;
   signal: FleetUnitSignal;
   trackingDown: boolean;
   alert: GpsAlert | undefined;
   alertCount: number;
   nowMs: number;
-}): string {
+}
+
+function resolveDetail(params: DetailParams): string {
   const { position, signal, trackingDown, alert, alertCount, nowMs } = params;
   const copy = monitoringCopy.fleet;
 
@@ -131,6 +136,27 @@ function resolveDetail(params: {
   return fleetSignalLabel(signal);
 }
 
+/** La hora de entrada solo acompaña a «Detenida en…»; en lo demás la línea no cambia. */
+function resolveDetailLine(
+  params: DetailParams,
+): Pick<FleetUnit, "detail" | "detailSince"> {
+  const { position, signal, trackingDown, alertCount, nowMs } = params;
+  const { place } = position;
+  if (
+    signal === "stopped" &&
+    !trackingDown &&
+    alertCount === 0 &&
+    place?.basis === "current" &&
+    place.since
+  ) {
+    return {
+      detail: monitoringCopy.fleet.insidePlace(place.name),
+      detailSince: formatSince(place.since, nowMs),
+    };
+  }
+  return { detail: resolveDetail(params), detailSince: null };
+}
+
 /** Unidades listas para mapa y lista, ordenadas por número. */
 export function buildFleetUnits(params: {
   positions: readonly FleetVehiclePosition[];
@@ -155,7 +181,7 @@ export function buildFleetUnits(params: {
         courseDeg: signal === "moving" ? position.courseDeg : null,
         alertCount,
         needsAttention: !trackingDown && (alertCount > 0 || signal === "stale"),
-        detail: resolveDetail({
+        ...resolveDetailLine({
           position,
           signal,
           trackingDown,

@@ -66,6 +66,8 @@ export interface GeofenceDetailProps {
   readonly nowMs: number;
   readonly compact: boolean;
   readonly onClose: () => void;
+  /** Últimas entradas y salidas del lugar. */
+  readonly recentVisits?: ReactNode;
   /** Menú «Más», a la izquierda de la X. */
   readonly menu?: ReactNode;
   /** Sin permiso o en celular no se pasa: el botón no se muestra apagado. */
@@ -81,6 +83,7 @@ export function GeofenceDetail({
   nowMs,
   compact,
   onClose,
+  recentVisits,
   menu,
   onEdit,
   editDisabled = false,
@@ -126,6 +129,7 @@ export function GeofenceDetail({
           </h3>
           <HereNow hereNow={hereNow} nowMs={nowMs} />
         </div>
+        {recentVisits}
         <p className="mt-2 text-xs leading-4">{copy.noLongStop}</p>
         <p className="text-xs leading-4 text-muted-foreground">
           {geofenceCreated(geofence)}

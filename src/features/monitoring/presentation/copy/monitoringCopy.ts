@@ -92,6 +92,14 @@ export const monitoringCopy = {
     staleDetail: (time: string) => `Señal intermitente · última ${time}`,
     stoppedDetail: (time: string) => `Detenida · último reporte ${time}`,
     stoppedAt: (place: string) => `Detenida en ${place}`,
+    /** Le sigue «desde…», que va aparte para no cortarse. */
+    insidePlace: (place: string) => `En ${place}`,
+    since: {
+      atTime: (time: string) => `desde las ${time}`,
+      onDate: (date: string, time: string) => `desde el ${date}, ${time}`,
+      approximateTime: (time: string) => `desde ${time}`,
+      approximate: (time: string) => `aprox.\u00a0${time}`,
+    },
     lastPosition: (time: string) => `Última posición · ${time}`,
     lastReport: (time: string) => `Último reporte: ${time}`,
     maxSpeed: (kmh: number) => `máx. ${Math.round(kmh)} km/h`,
@@ -357,6 +365,7 @@ export const monitoringCopy = {
       unknown: "No sabemos cuántas unidades están dentro.",
       consequence:
         "El mapa dejará de mostrar este lugar y las paradas aquí volverán a contar desde este momento.",
+      visitsKept: "Las entradas y salidas ya registradas se conservan.",
       cancel: "Cancelar",
       removed: "Geocerca eliminada",
       failed: "No se pudo eliminar la geocerca. Intenta de nuevo.",
@@ -376,6 +385,103 @@ export const monitoringCopy = {
       peek: "Lista de geocercas, mínima",
       half: "Lista de geocercas, media",
       full: "Lista de geocercas, completa",
+    },
+  },
+  /** Entradas y salidas (B2b). Nunca «llegó», «entregó» ni «terminó». */
+  visits: {
+    title: "Entradas y salidas",
+    description: "Lo que detectó el GPS. No confirma entregas.",
+    columns: {
+      unit: "Unidad",
+      place: "Lugar",
+      entry: "Entró",
+      exit: "Salió",
+      duration: "Tiempo dentro",
+      notes: "Notas",
+    },
+    deleted: "(eliminada)",
+    inside: "Sigue dentro",
+    noData: "Sin dato",
+    approximate: (value: string) => `aprox.\u00a0${value}`,
+    range: (from: string, to: string) => `entre ${from} y ${to}`,
+    duration: {
+      minutes: (n: number) => `${n}\u00a0min`,
+      hours: (n: number) => `${n}\u00a0h`,
+      days: (n: number) => `${n}\u00a0día${n === 1 ? "" : "s"}`,
+      untilLastData: "al\u00a0último\u00a0dato",
+    },
+    notes: {
+      noRecentData: (age: string) =>
+        `Último dato dentro, ${age}. No sabemos si sigue.`,
+      gap: "Con hueco: hubo un tramo sin datos. Pudo salir y volver.",
+      alreadyInside: "Ya estaba dentro cuando empezó el registro.",
+      corrected: "Corregida con datos atrasados.",
+      /** `when`: «a las 16:20» o, si cerró otro día que la entrada, «el 12 ene, 16:20». */
+      closed: {
+        unlinked: (when: string) =>
+          `Equipo desvinculado ${when}. No es una salida.`,
+        geofence_changed: (when: string) =>
+          `La geocerca cambió ${when}. No es una salida.`,
+        geofence_deleted: (when: string) =>
+          `La geocerca se eliminó ${when}. No es una salida.`,
+        service_ended: () => "Se canceló el servicio GPS. No es una salida.",
+      },
+      atTime: (time: string) => `a las ${time}`,
+      onDate: (dateTime: string) => `el ${dateTime}`,
+    },
+    filters: {
+      title: "Filtros",
+      unit: "Unidad",
+      place: "Lugar",
+      type: "Tipo",
+      period: "Periodo",
+      allUnits: "Todas",
+      allPlaces: "Todos",
+      allTypes: "Todos",
+      last7: "7 días",
+      last30: "30 días",
+      custom: "Personalizado",
+      periodHelp: "Hasta 31 días por consulta.",
+      from: "Desde",
+      to: "Hasta",
+      apply: "Aplicar",
+      cancel: "Cancelar",
+      clear: "Limpiar filtros",
+      /** Renglón de filtros puestos, en celular. */
+      noneActive: "Todos los lugares",
+      typeActive: (type: string) => `Tipo: ${type}`,
+      customRange: (from: string, to: string) => `${from} a ${to}`,
+      loadError: "No se pudieron cargar las unidades y los lugares.",
+      errors: {
+        missing: "Elige una fecha.",
+        future: "La fecha no puede ser futura.",
+        order: "La fecha final no puede ser anterior a la inicial.",
+        max: "Elige 31 días o menos.",
+      },
+    },
+    trackingDown: (since: string | null) =>
+      since
+        ? `El rastreo no responde. Ves lo guardado hasta ${since}.`
+        : "El rastreo no responde. Ves lo guardado.",
+    emptyTitle: "Aún no hay entradas ni salidas",
+    emptyBody:
+      "Aparecen cuando una unidad pasa 5 min o más en un patio o cliente. No se calculan las anteriores.",
+    noResults: "Sin entradas ni salidas en este periodo",
+    goToGeofences: "Ir a geocercas",
+    loadError: "No se pudieron cargar las entradas y salidas",
+    retry: "Reintentar",
+    loadingAria: "Cargando entradas y salidas",
+    /** Ficha del lugar. */
+    recent: {
+      title: "Últimas entradas y salidas",
+      entered: (time: string) => `entró ${time}`,
+      exited: (time: string) => `salió ${time}`,
+      inside: "sigue dentro",
+      noData: "sin dato",
+      gap: "con\u00a0hueco",
+      seeAll: "Ver todas",
+      seeAllAria: (place: string) =>
+        `Ver todas las entradas y salidas de ${place}`,
     },
   },
   relativeTime: {
@@ -475,6 +581,7 @@ export const monitoringCopy = {
     unlinkMenu: "Desvincular dispositivo",
     viewOnMap: "Ver en mapa de flota",
     viewHistory: "Ver historial",
+    viewVisits: "Ver entradas y salidas",
     waitingSignal: "Esperando primera señal",
     label: {
       imei: "IMEI",
