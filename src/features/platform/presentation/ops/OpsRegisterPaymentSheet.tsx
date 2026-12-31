@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useToast } from "@shared/hooks";
 import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { mapBackendError } from "@shared/utils/errorMapper";
@@ -13,6 +13,7 @@ import {
   type PlatformSatPaymentFormCode,
 } from "../../domain/collections";
 import {
+  useAccountPaymentPreview,
   usePlatformAccountOpenInvoices,
   useRecordAccountPayment,
 } from "../../application/hooks/usePlatformCollections";
@@ -25,7 +26,9 @@ import {
 } from "./opsCollectionsCopy";
 import {
   defaultPaymentSelection,
+  describeDeposit,
   formatAmountInput,
+  hasCreditInvoice,
   invoiceDueCents as dueOf,
   joinProductNames as joinProducts,
   paidAtIsoFromDate,
@@ -69,6 +72,9 @@ export interface OpsRegisterPaymentSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
+
+const EXTERNAL_CONFIRMATION_REQUIRED = "SAAS_PAYMENT_EXTERNAL_CONFIRMATION_REQUIRED";
+const NO_IDS: ReadonlySet<string> = new Set();
 
 /**
  * Registrar pago (pedido consola-hoy-y-cobranza F3 · artboard `RegistrarPago.dc.html`).
@@ -141,6 +147,67 @@ function RegisterPaymentSheetSession({
   const referenceValue = method === "spei" ? normalizeSpeiKey(reference) : reference.trim();
   const today = todayMexicoCity();
 
+  // Casillas «no tiene factura a crédito por fuera». Todo se reinicia si cambian los cobros elegidos.
+  const selectionKey = selectedRows.map((r) => r.id).sort().join("|");
+  const [externalFor, setExternalFor] = useState(selectionKey);
+  const [externalConfirmed, setExternalConfirmed] = useState(NO_IDS);
+  // Las que pidió la API al registrar o el operador ya tocó: siguen a la vista aunque falle la consulta.
+  const [externalKept, setExternalKept] = useState(NO_IDS);
+  const [externalSubmitted, setExternalSubmitted] = useState(false);
+  if (externalFor !== selectionKey) {
+    setExternalFor(selectionKey);
+    setExternalConfirmed(NO_IDS);
+    setExternalKept(NO_IDS);
+    setExternalSubmitted(false);
+  }
+
+  const previewQuery = useAccountPaymentPreview(
+    accountId,
+    {
+      invoiceIds: selectedRows.map((r) => r.id),
+      paidAt: paidDate ? paidAtIsoFromDate(paidDate) : "",
+      method,
+      satPaymentForm: needsSatForm ? satForm || null : null,
+    },
+    open &&
+      selectedRows.length > 1 &&
+      selectedRows.some(hasCreditInvoice) &&
+      Boolean(paidDate) &&
+      paidDate <= today &&
+      (!needsSatForm || Boolean(satForm)),
+  );
+  const externalIds = new Set([
+    ...(previewQuery.data?.needsExternalConfirmation.map((c) => c.invoiceId) ?? []),
+    ...externalKept,
+  ]);
+  const externalRows = selectedRows.filter((r) => externalIds.has(r.id));
+  const externalMissing = externalRows.filter((r) => !externalConfirmed.has(r.id));
+  const externalFieldId = (id: string) => `${uid}-external-${id}`;
+  const focusAfterRender = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusAfterRender.current) return;
+    document.getElementById(focusAfterRender.current)?.focus();
+    focusAfterRender.current = null;
+  });
+
+  // La respuesta de otra fecha o forma, o que no pedía una casilla que la API sí pide, no describe este pago.
+  const preview =
+    previewQuery.data &&
+    !previewQuery.isPlaceholderData &&
+    externalRows.length === previewQuery.data.needsExternalConfirmation.length
+      ? previewQuery.data
+      : null;
+  const outcome = describeDeposit(selectedRows, preview);
+  const complementText = () => {
+    if (selectedRows.length < 2) return copy.consequence.creditComplement(creditCount);
+    if (outcome?.kind === "single") {
+      return !needsSatForm || satForm === "03" ? copy.consequence.singleComplement(selectedRows.length) : "";
+    }
+    if (outcome?.kind === "each") return copy.consequence.creditComplement(selectedRows.length);
+    if (outcome?.kind === "split") return copy.consequence.splitWithoutInvoice({ totalCents, ...outcome });
+    return "";
+  };
+
   const errors = {
     selection: selectedRows.length === 0 ? copy.noneSelected : undefined,
     amount:
@@ -189,6 +256,18 @@ function RegisterPaymentSheetSession({
     },
     onError: (error) => {
       const mapped = mapBackendError(error);
+      if (mapped.code === EXTERNAL_CONFIRMATION_REQUIRED) {
+        const asked = mapped.details?.invoice_ids;
+        const missing = selectedRows.filter(
+          (r) => Array.isArray(asked) && asked.includes(r.id) && !externalConfirmed.has(r.id),
+        );
+        if (missing.length > 0) {
+          setExternalKept(new Set([...externalKept, ...missing.map((r) => r.id)]));
+          setExternalSubmitted(true);
+          focusAfterRender.current = externalFieldId(missing[0]!.id);
+          return;
+        }
+      }
       toast({
         ...(isUnconfirmedRequest(error)
           ? UNCONFIRMED_REQUEST_COPY
@@ -215,6 +294,11 @@ function RegisterPaymentSheetSession({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
+    if (externalMissing.length > 0) {
+      setExternalSubmitted(true);
+      if (!hasErrors) focusAfterRender.current = externalFieldId(externalMissing[0]!.id);
+      return;
+    }
     if (hasErrors || !accountId || amountCents == null) return;
     mutation.mutate({
       accountId,
@@ -228,6 +312,7 @@ function RegisterPaymentSheetSession({
         reactivateAccess: reactivateOn,
         idempotencyKey,
         satPaymentForm: needsSatForm ? (satForm as PlatformSatPaymentFormCode) : null,
+        ...(externalRows.length > 0 ? { noExternalCreditInvoiceIds: externalRows.map((r) => r.id) } : {}),
       },
     });
   };
@@ -237,6 +322,14 @@ function RegisterPaymentSheetSession({
     if (checked) next.add(id);
     else next.delete(id);
     setSelectedOverride(next);
+  };
+
+  const toggleExternal = (id: string, checked: boolean) => {
+    const next = new Set(externalConfirmed);
+    if (checked) next.add(id);
+    else next.delete(id);
+    setExternalConfirmed(next);
+    setExternalKept(new Set([...externalKept, id]));
   };
 
   const show = (msg: string | undefined) => (submitted ? msg : undefined);
@@ -276,9 +369,11 @@ function RegisterPaymentSheetSession({
         {confirmingSelected ? (
           <OpsAlert
             tone="warn"
-            title={opsCollectionsCopy.notice.confirmingRegister}
+            title={opsCollectionsCopy.notice.confirmingRegister.title}
             data-testid="ops-pay-confirming"
-          />
+          >
+            {opsCollectionsCopy.notice.confirmingRegister.body}
+          </OpsAlert>
         ) : null}
 
         <fieldset className="ops-pay-fieldset">
@@ -435,9 +530,43 @@ function RegisterPaymentSheetSession({
           <OpsTextarea id={`${uid}-notes`} rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
 
+        {externalRows.map((r) => {
+          const id = externalFieldId(r.id);
+          const invalid = externalSubmitted && !externalConfirmed.has(r.id);
+          return (
+            <div key={r.id} data-testid="ops-pay-external">
+              {/* Todo el renglón marca la casilla: en celular mide más de 44 px. */}
+              <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-2.5">
+                <OpsCheckbox
+                  id={id}
+                  style={{ marginTop: 3, ...(invalid ? { borderColor: "var(--ops-danger)" } : {}) }}
+                  checked={externalConfirmed.has(r.id)}
+                  onChange={(e) => toggleExternal(r.id, e.target.checked)}
+                  aria-labelledby={`${id}-label`}
+                  aria-describedby={invalid ? `${id}-hint ${id}-error` : `${id}-hint`}
+                  aria-invalid={invalid}
+                />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span id={`${id}-label`} className="ops-label">
+                    {copy.externalCheck.label(r.folio)}
+                  </span>
+                  <span id={`${id}-hint`} className="ops-pay-hint">
+                    {copy.externalCheck.hint}
+                  </span>
+                </span>
+              </label>
+              <OpsFieldError
+                fieldId={id}
+                className="ml-[26px] mt-0.5"
+                message={invalid ? copy.externalCheck.error(r.folio) : undefined}
+              />
+            </div>
+          );
+        })}
+
         <OpsAlert tone="notice" title={copy.consequence.title} data-testid="ops-pay-consequence">
           {copy.consequence.body(selectedRows.length)}
-          {copy.consequence.creditComplement(creditCount)}
+          {complementText()}
           {reactivatable.length > 0
             ? reactivateOn
               ? copy.consequence.reactivates(reactivatableNames)

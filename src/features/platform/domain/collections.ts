@@ -251,6 +251,24 @@ export interface RecordAccountPaymentPayload {
   idempotencyKey: string;
   /** F12b: obligatorio si method ∈ card_external | other. */
   satPaymentForm?: PlatformSatPaymentFormCode | null;
+  /** Cobros sin factura del sistema que el operador confirmó sin factura a crédito por fuera. */
+  noExternalCreditInvoiceIds?: string[];
+}
+
+export interface AccountPaymentPreviewParams {
+  invoiceIds: string[];
+  paidAt: string;
+  method: PlatformAccountPaymentMethod;
+  satPaymentForm: PlatformSatPaymentFormCode | null;
+}
+
+/** Qué comprobantes saldrían al registrar el depósito. No guarda nada. */
+export interface AccountPaymentPreview {
+  complements: Array<{ receiverRfc: string; invoiceIds: string[]; amountCents: number }>;
+  pue: Array<{ invoiceId: string; amountCents: number; alreadyStamped: boolean }>;
+  needsExternalConfirmation: Array<{ invoiceId: string; folio: string | null; amountCents: number }>;
+  warnings: string[];
+  blocked: { code: string; message: string } | null;
 }
 
 export interface RecordAccountPaymentResult {
@@ -259,6 +277,15 @@ export interface RecordAccountPaymentResult {
   reactivatedTenantIds: string[];
   replayed: boolean;
 }
+
+/**
+ * Fuera de `["platform", "ar"]`: al registrar se refresca todo Cobranza, y esta consulta
+ * no debe repetirse con cobros que ya se pagaron.
+ */
+export const accountPaymentPreviewQueryKey = (accountId: string, params: AccountPaymentPreviewParams) => {
+  const { invoiceIds, ...rest } = params;
+  return ["platform", "account-payment-preview", accountId, invoiceIds, rest] as const;
+};
 
 export const platformCollectionsQueryKeys = {
   all: () => ["platform", "ar", "collections"] as const,

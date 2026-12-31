@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../application/hooks/usePlatformCollections", () => ({
+  useAccountPaymentPreview: () => ({ data: undefined, isPlaceholderData: false }),
   usePlatformAccountOpenInvoices: (...a: unknown[]) => mocks.invoices(...a),
   useRecordAccountPayment: (opts: { onSuccess?: (r: unknown) => void; onError?: (e: unknown) => void }) => {
     mocks.mutationOptions = opts;
