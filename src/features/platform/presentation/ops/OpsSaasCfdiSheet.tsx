@@ -13,6 +13,7 @@ import {
   isSaasCfdiEmitterSetupError,
   saasCfdiDocumentLabel,
   saasCfdiHoldText,
+  isSaasCfdiComplementReceiverDiffers,
   saasCfdiInReviewNextStep,
   saasCfdiReviewText,
   parseSaasCfdiDocumentKind,
@@ -356,8 +357,33 @@ function RelatedDocument({
   const fixReceiver =
     needsReceiver(step) || doc.status === "blocked_receiver" ? onFixReceiver : null;
   const canResend = canMutate && doc.status === "stamped";
+  // Aquí reencolar sin corregir vuelve a detenerlo: corregir va primero.
+  const fixFirst = fixReceiver != null && isSaasCfdiComplementReceiverDiffers(doc.lastError);
   // El folio distingue dos documentos del mismo tipo.
   const name = (label: string) => [label, kindLabel, seriesFolio].filter(Boolean).join(" · ");
+  const sendButton = action ? (
+    <OpsButton
+      key="send"
+      variant={fixFirst ? "ghost" : "outline"}
+      size="sm"
+      disabled={sending}
+      aria-label={name(SEND_LABEL[action])}
+      onClick={() => onSend(action, doc.id)}
+    >
+      {SEND_LABEL[action]}
+    </OpsButton>
+  ) : null;
+  const fixButton = fixReceiver ? (
+    <OpsButton
+      key="fix"
+      variant={fixFirst ? "outline" : "ghost"}
+      size="sm"
+      aria-label={name("Corregir receptor")}
+      onClick={fixReceiver}
+    >
+      Corregir receptor
+    </OpsButton>
+  ) : null;
   return (
     <li className="space-y-1" data-testid={`ops-saas-cfdi-related-${doc.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -373,7 +399,7 @@ function RelatedDocument({
           align="end"
         />
       </div>
-      {reason ? <p className="m-0 text-[13px]">{reason}</p> : null}
+      {reason ? <p className="m-0 whitespace-pre-line text-[13px]">{reason}</p> : null}
       {reason && doc.lastError ? (
         <p className="ops-font-mono m-0 break-words text-[12px] ops-text-muted">
           {[doc.lastError.code, doc.lastError.message].filter(Boolean).join(" · ")}
@@ -382,27 +408,7 @@ function RelatedDocument({
       {needsEmitter(step, doc) ? <EmitterLink /> : null}
       {action || fixReceiver || canResend ? (
         <div className="flex flex-wrap gap-2 pt-1">
-          {action ? (
-            <OpsButton
-              variant="outline"
-              size="sm"
-              disabled={sending}
-              aria-label={name(SEND_LABEL[action])}
-              onClick={() => onSend(action, doc.id)}
-            >
-              {SEND_LABEL[action]}
-            </OpsButton>
-          ) : null}
-          {fixReceiver ? (
-            <OpsButton
-              variant="ghost"
-              size="sm"
-              aria-label={name("Corregir receptor")}
-              onClick={fixReceiver}
-            >
-              Corregir receptor
-            </OpsButton>
-          ) : null}
+          {fixFirst ? [fixButton, sendButton] : [sendButton, fixButton]}
           {canResend ? (
             <OpsButton
               variant="ghost"

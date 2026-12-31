@@ -45,6 +45,7 @@ export {
   type SaasCfdiReviewKind,
 } from "./saasCfdiInReviewNextStep";
 export {
+  isSaasCfdiComplementReceiverDiffers,
   parseSaasCfdiDocumentKind,
   saasCfdiAttentionText,
   saasCfdiHoldText,

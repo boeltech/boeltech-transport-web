@@ -697,6 +697,31 @@ describe("PlatformChargeDetailPage", () => {
     expect(within(await screen.findByTestId("ops-charge-review")).getByText(text)).toBeInTheDocument();
   });
 
+  it.each([
+    [null, 4],
+    ["2099-01-05", 3],
+  ])("complemento detenido por datos distintos (plazo %s): el plazo sale una vez", async (rep_deadline, lines) => {
+    const last_error = { kind: "config", code: "COMPLEMENT_RECEIVER_DATA_DIFFERS", message: "x" };
+    mount(
+      { status: "paid" },
+      { [`${BASE}/saas-invoices/inv-1/cfdis`]: { cfdis: [cfdi({ kind: "P", status: "in_review", uuid: null, last_error, rep_deadline })] } },
+    );
+    const review = within(await screen.findByTestId("ops-charge-review"));
+    expect(review.getByText("El complemento de pago no se timbró")).toBeInTheDocument();
+    const reason = review.getByText(/No registres el pago otra vez\./);
+    expect(reason).toHaveClass("whitespace-pre-line");
+    expect(reason.textContent?.split("\n")).toHaveLength(lines);
+    expect(review.queryAllByText(/día 5 del mes siguiente/)).toHaveLength(rep_deadline ? 0 : 1);
+    expect(review.queryAllByText(/a más tardar el 05 ene/)).toHaveLength(rep_deadline ? 1 : 0);
+    const row = within(screen.getByTestId("ops-charge-documents"));
+    expect(
+      row.getByText("Sus facturas tienen datos fiscales distintos y su RFC ya no es el de la cuenta."),
+    ).toBeInTheDocument();
+    expect(row.queryByText(/No registres el pago otra vez/)).toBeNull();
+    expect(review.queryByRole("button", { name: /Reintentar/ })).toBeNull();
+    expect(review.getByRole("button")).toBeEnabled();
+  });
+
   it("el plazo de hoy todavía cuenta", () => {
     const doc = { kind: "P", uuid: null, repDeadline: "2026-12-05" } as PlatformSaasCfdiDetail;
     expect(repReviewNote(doc, "2026-12-05")).toMatch(/a más tardar/);

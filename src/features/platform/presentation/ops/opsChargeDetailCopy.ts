@@ -1,6 +1,7 @@
 /** Textos del detalle del cobro (láminas CobroDetalle y CobroPagado, F2 slice 4). */
 import {
   formatSaasCfdiSeriesFolio,
+  isSaasCfdiComplementReceiverDiffers,
   parseSaasCfdiDocumentKind,
   saasCfdiHoldText,
   saasCfdiReviewText,
@@ -186,6 +187,16 @@ export function chargeReviewTitle(doc: PlatformSaasCfdiDetail): string {
     : `${the} no se timbró`;
 }
 
+/** Explicación completa del aviso. Con fecha límite, el plazo lo dice `repReviewNote`. */
+export function chargeReviewDetail(doc: PlatformSaasCfdiDetail): string {
+  return saasCfdiReviewText(
+    parseSaasCfdiDocumentKind(doc.kind),
+    doc.lastError,
+    doc.reviewKind,
+    doc.repDeadline != null,
+  );
+}
+
 /** El complemento no salió, pero el pago cuenta: lo dice con su plazo. `today` es un día de México. */
 export function repReviewNote(doc: PlatformSaasCfdiDetail, today: string): string | null {
   if (parseSaasCfdiDocumentKind(doc.kind) !== "P" || doc.uuid) return null;
@@ -345,6 +356,9 @@ function eventDocument(data: Record<string, unknown>): { name: string; feminine:
 
 /** En revisión, el aviso de la página ya dice el motivo: el renglón dice cuándo fue el último intento. */
 export function chargeDocumentLine(doc: PlatformSaasCfdiDetail, state: ChargeDocumentState): string {
+  if (doc.status === "in_review" && isSaasCfdiComplementReceiverDiffers(doc.lastError)) {
+    return "Sus facturas tienen datos fiscales distintos y su RFC ya no es el de la cuenta.";
+  }
   const last = doc.attempts.map((a) => a.attemptedAt).sort().at(-1);
   return doc.status === "in_review" && last
     ? `Último intento el ${formatChargeDay(last)}, ${formatTodayTime(last)}`
