@@ -86,6 +86,24 @@ describe("describeVisit", () => {
     );
   });
 
+  it("el rango solo se puede cortar antes de la «y»", () => {
+    const range = describeVisit(
+      toVisit({
+        ...VISIT_ROWS[0]!,
+        entry: {
+          at: central(12, "00:10"),
+          approximate: true,
+          not_before: central(11, "23:50"),
+        },
+      }),
+      nowMs,
+    ).entry?.range;
+    expect(range?.split(" ").map(plain)).toEqual([
+      "entre 11 ene, 23:50",
+      "y 12 ene, 00:10",
+    ]);
+  });
+
   it("si cerró otro día que la entrada, la nota dice cuál", () => {
     const text = read({ ...VISIT_ROWS[7]!, entry: { at: central(8, "10:15"), approximate: false, not_before: null } });
     expect(text[3]).toBe(

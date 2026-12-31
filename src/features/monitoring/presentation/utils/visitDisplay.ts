@@ -47,6 +47,11 @@ export function visitPlaceName(place: GeofenceVisitPlace): string {
   return place.deleted ? `${place.name} ${copy.deleted}` : place.name;
 }
 
+/** Una fecha o una hora no se parte en dos renglones. */
+function keepTogether(text: string): string {
+  return text.replaceAll(" ", "\u00a0");
+}
+
 function sameDay(a: string, b: string): boolean {
   return isSameDay(a, Date.parse(b));
 }
@@ -60,7 +65,10 @@ function describeMoment(moment: GeofenceVisitMoment): VisitMomentText {
   if (notBefore) {
     // De un día a otro, dos horas solas se leerían como del mismo día.
     const format = sameDay(notBefore, at) ? formatClock : formatShortDateTime;
-    range = copy.range(format(notBefore), format(at));
+    range = copy.range(
+      keepTogether(format(notBefore)),
+      keepTogether(format(at)),
+    );
   }
   return {
     time: `${formatShortDate(at)}, ${copy.approximate(formatClock(at))}`,
@@ -109,11 +117,13 @@ function describeNotes(visit: GeofenceVisit, nowMs: number): VisitNote[] {
   const notes: VisitNote[] = [];
   if (visit.status === "no_recent_data") {
     const age = formatRelativeTime(visit.lastInsideAt, nowMs).toLowerCase();
-    notes.push({ text: copy.notes.noRecentData(age), isDoubt: true });
+    notes.push({ text: copy.notes.noRecentData(keepTogether(age)), isDoubt: true });
   }
   if (visit.status === "closed" && visit.closeReason) {
     notes.push({
-      text: copy.notes.closed[visit.closeReason](closedWhen(visit)),
+      text: copy.notes.closed[visit.closeReason](
+        keepTogether(closedWhen(visit)),
+      ),
       isDoubt: false,
     });
   }

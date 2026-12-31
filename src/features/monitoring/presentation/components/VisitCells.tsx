@@ -83,7 +83,7 @@ export function VisitNotes({ notes }: { readonly notes: readonly VisitNote[] }) 
       {isDoubt ? (
         <Info className="mt-px size-3.5 shrink-0" aria-hidden />
       ) : null}
-      {text}
+      <span className="text-balance">{text}</span>
     </p>
   ));
 }

@@ -33,7 +33,7 @@ export function VisitDateFields({
         const error = errors?.[field];
         return (
           <div key={field} className="min-w-0">
-            <Label htmlFor={id} className="mb-1 block">
+            <Label htmlFor={id} className="mb-1 block leading-5 md:text-xs md:leading-4">
               {copy[field]}
             </Label>
             <DateField

@@ -20,12 +20,13 @@ import {
 
 const { columns } = monitoringCopy.visits;
 const HEADERS = [
-  { label: columns.unit, width: "w-[7%]" },
+  { label: columns.unit, width: "w-[104px]" },
   { label: columns.place, width: "w-[19%]" },
-  { label: columns.entry, width: "w-[15%]" },
-  { label: columns.exit, width: "w-[15%]" },
+  { label: columns.entry, width: "w-[14%]" },
+  { label: columns.exit, width: "w-[14%]" },
   { label: columns.duration, width: "w-[16%]" },
-  { label: columns.notes, width: "w-[28%]" },
+  // Sin ancho: toma el resto.
+  { label: columns.notes, width: undefined },
 ];
 const CELL = "h-14 text-[13px] leading-[18px]";
 

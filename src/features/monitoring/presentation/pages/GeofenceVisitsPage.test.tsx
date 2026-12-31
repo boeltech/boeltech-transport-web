@@ -384,9 +384,12 @@ describe("GeofenceVisitsPage", () => {
     const user = userEvent.setup();
     renderPage("?vehicle_id=v-otra");
     const error = await screen.findByTestId("visits-options-error");
+    expect(error).toHaveTextContent(
+      "No se pudieron cargar todas las opciones de Unidad y Lugar.",
+    );
     expect(await screen.findByTestId("visits-table")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Unidad" })).toHaveTextContent(
-      "No disponible",
+      "Unidad no disponible",
     );
     api.getGeofenceVisitFilters.mockResolvedValue(
       mapGeofenceVisitFilters(VISIT_FILTERS),
@@ -394,6 +397,16 @@ describe("GeofenceVisitsPage", () => {
     await user.click(within(error).getByRole("button", { name: "Reintentar" }));
     await waitFor(() =>
       expect(screen.queryByTestId("visits-options-error")).toBeNull(),
+    );
+  });
+
+  it("en celular el renglón dice qué filtro ya no existe", async () => {
+    env.width = 390;
+    renderPage("?vehicle_id=v-otra&geofence_id=g-otra");
+    await waitFor(() =>
+      expect(screen.getByTestId("visits-filters-summary")).toHaveTextContent(
+        "7 días · Unidad no disponible · Lugar no disponible",
+      ),
     );
   });
 

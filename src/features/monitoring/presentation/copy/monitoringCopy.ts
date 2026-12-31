@@ -403,7 +403,8 @@ export const monitoringCopy = {
     inside: "Sigue dentro",
     noData: "Sin dato",
     approximate: (value: string) => `aprox.\u00a0${value}`,
-    range: (from: string, to: string) => `entre ${from} y ${to}`,
+    /** Si no cabe, se corta antes de la «y». */
+    range: (from: string, to: string) => `entre\u00a0${from} y\u00a0${to}`,
     duration: {
       minutes: (n: number) => `${n}\u00a0min`,
       hours: (n: number) => `${n}\u00a0h`,
@@ -451,7 +452,9 @@ export const monitoringCopy = {
       noneActive: "Todos los lugares",
       typeActive: (type: string) => `Tipo: ${type}`,
       customRange: (from: string, to: string) => `${from} a ${to}`,
-      loadError: "No se pudieron cargar las unidades y los lugares.",
+      unitUnavailable: "Unidad no disponible",
+      placeUnavailable: "Lugar no disponible",
+      loadError: "No se pudieron cargar todas las opciones de Unidad y Lugar.",
       errors: {
         missing: "Elige una fecha.",
         future: "La fecha no puede ser futura.",

@@ -85,7 +85,7 @@ function Message({
     >
       <h2 className="text-base font-semibold leading-6">{title}</h2>
       {body ? (
-        <p className="max-w-md text-sm text-muted-foreground">{body}</p>
+        <p className="max-w-md text-balance text-sm text-muted-foreground">{body}</p>
       ) : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
@@ -213,12 +213,14 @@ export function GeofenceVisitsPage() {
   };
   const unit = options.vehicles.find((v) => v.id === filters.vehicleId);
   const place = options.places.find((p) => p.geofenceId === filters.geofenceId);
-  const missingName = optionsQuery.isLoading
+  const pendingName = optionsQuery.isLoading
     ? monitoringCopy.fleet.context.loading
-    : monitoringCopy.fleet.detail.unavailable;
+    : null;
   const summary = visitFiltersSummary(filters, {
-    unit: unit?.economicNumber ?? missingName,
-    place: place ? visitPlaceName(place) : missingName,
+    unit: unit?.economicNumber ?? pendingName ?? copy.filters.unitUnavailable,
+    place: place
+      ? visitPlaceName(place)
+      : (pendingName ?? copy.filters.placeUnavailable),
   });
 
   let errorTitle: string = copy.loadError;
@@ -338,7 +340,7 @@ export function GeofenceVisitsPage() {
             <Button
               type="button"
               variant="link"
-              className="h-auto p-0 text-[13px] underline max-md:h-11"
+              className="h-auto p-0 text-[13px] text-primary-700 underline max-md:h-11"
               onClick={() => void optionsQuery.refetch()}
             >
               {copy.retry}

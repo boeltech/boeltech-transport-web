@@ -58,7 +58,10 @@ function CustomPeriod({ filters, today, onChange }: VisitFiltersProps) {
       }}
     >
       <PopoverTrigger asChild>
-        <VisitPeriodButton pressed={filters.period.kind === "custom"}>
+        <VisitPeriodButton
+          pressed={filters.period.kind === "custom"}
+          className="data-[state=open]:bg-accent"
+        >
           {copy.custom}
         </VisitPeriodButton>
       </PopoverTrigger>
@@ -80,18 +83,24 @@ function CustomPeriod({ filters, today, onChange }: VisitFiltersProps) {
           }}
           className="grid-cols-2"
         />
-        <div className="flex justify-end gap-2 border-t pt-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsOpen(false)}
-          >
-            {copy.cancel}
-          </Button>
-          <Button type="button" size="sm" onClick={apply}>
-            {copy.apply}
-          </Button>
+        <div className="flex items-center justify-between gap-2 border-t pt-3">
+          {/* El cuadro tapa la ayuda de los filtros. */}
+          <p className="text-xs leading-4 text-muted-foreground">
+            {copy.periodHelp}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsOpen(false)}
+            >
+              {copy.cancel}
+            </Button>
+            <Button type="button" size="sm" onClick={apply}>
+              {copy.apply}
+            </Button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>

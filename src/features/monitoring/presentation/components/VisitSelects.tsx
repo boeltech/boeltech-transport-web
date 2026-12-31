@@ -46,6 +46,7 @@ export function VisitSelects({
       key: "vehicleId",
       label: copy.unit,
       all: copy.allUnits,
+      unavailable: copy.unitUnavailable,
       width: "md:w-40",
       options: options.vehicles.map((v) => ({
         id: v.id,
@@ -56,6 +57,7 @@ export function VisitSelects({
       key: "geofenceId",
       label: copy.place,
       all: copy.allPlaces,
+      unavailable: copy.placeUnavailable,
       width: "md:w-60",
       options: options.places.map((place) => ({
         id: place.geofenceId,
@@ -66,6 +68,7 @@ export function VisitSelects({
       key: "type",
       label: copy.type,
       all: copy.allTypes,
+      unavailable: null,
       width: "md:w-[140px]",
       options: [GeofenceType.CLIENT, GeofenceType.YARD].map((type) => ({
         id: type as string,
@@ -81,7 +84,7 @@ export function VisitSelects({
       selected == null || field.options.some((o) => o.id === selected);
     return (
       <div key={field.key} className="min-w-0">
-        <Label htmlFor={id} className="mb-1 block md:text-xs md:leading-4">
+        <Label htmlFor={id} className="mb-1 block leading-5 md:text-xs md:leading-4">
           {field.label}
         </Label>
         <Select
@@ -95,7 +98,11 @@ export function VisitSelects({
         >
           <SelectTrigger
             id={id}
-            className={cn("bg-card max-md:h-11 max-md:text-base", field.width)}
+            className={cn(
+              "bg-card max-md:h-11 max-md:text-base",
+              // «Unidad no disponible» no cabe en el ancho normal.
+              isListed || isLoading ? field.width : "md:w-auto",
+            )}
           >
             <SelectValue />
           </SelectTrigger>
@@ -106,7 +113,7 @@ export function VisitSelects({
               <SelectItem value={selected}>
                 {isLoading
                   ? monitoringCopy.fleet.context.loading
-                  : monitoringCopy.fleet.detail.unavailable}
+                  : field.unavailable}
               </SelectItem>
             )}
             {field.options.map((option) => (
