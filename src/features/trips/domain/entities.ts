@@ -24,6 +24,7 @@ import type {
   TripOperationalOutcomeType,
   TripRouteTypeValue,
 } from "./enums";
+import type { StopTimes } from "./stopTimes";
 import type { TripChangePolicy } from "./tripChangePolicy.types";
 
 // ============================================================================
@@ -566,6 +567,8 @@ export interface TripStop {
   readonly actualArrival: Date | null;
   readonly estimatedDeparture: Date | null;
   readonly actualDeparture: Date | null;
+  /** Origen de cada hora y lo que mandó el conductor. Ausente en API anteriores. */
+  readonly times?: StopTimes | null;
 
   // Estado
   readonly status: StopStatusValue;
@@ -939,6 +942,13 @@ export interface TripInvoiceableSummary {
 /** Retraso D33 en ítem de ops-day (salida no realizada o llegada tarde). */
 export type TripOpsDayDelayKind = "departure" | "arrival";
 
+/** De dónde salió la hora. `unconfirmed`: la del viaje no es la que mandó el conductor. */
+export type TripOpsDayTimeSource =
+  | "registered"
+  | "trip_close"
+  | "calculated_at_close"
+  | "unconfirmed";
+
 /** Ítem de GET /trips/ops-day-summary (≤6; orden retraso → por salir → en ruta → llegaron). */
 export interface TripOpsDayItem {
   readonly id: string;
@@ -950,6 +960,9 @@ export interface TripOpsDayItem {
   readonly scheduledArrival: string | null;
   readonly actualDeparture: string | null;
   readonly actualArrival: string | null;
+  /** `undefined` si la API no manda el origen. */
+  readonly actualDepartureSource?: TripOpsDayTimeSource | null;
+  readonly actualArrivalSource?: TripOpsDayTimeSource | null;
   readonly delayKind: TripOpsDayDelayKind | null;
   readonly delayMs: number | null;
   readonly driverFullName: string | null;

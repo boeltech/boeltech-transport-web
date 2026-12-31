@@ -13,6 +13,7 @@
  */
 
 import type { ApiPaginatedResponse, MappedSingleResult } from "@shared/api";
+import { mapApiStopTimes } from "./stop-times-mappers";
 import {
   mapApprovalBlock,
   type ApiApprovalBlockRaw,
@@ -619,6 +620,7 @@ export function mapApiExpense(api: ApiExpenseResponse): TripExpense {
  * Mapea parada de API a dominio
  */
 export function mapApiStop(api: ApiStopResponse): TripStop {
+  const times = mapApiStopTimes(api.times);
   return {
     id: api.id,
     tenantId: api.tenant_id,
@@ -647,9 +649,14 @@ export function mapApiStop(api: ApiStopResponse): TripStop {
 
     // Tiempos
     estimatedArrival: toDateOrNull(api.estimated_arrival),
-    actualArrival: toDateOrNull(api.actual_arrival),
+    // Con `times`, la hora real es solo la registrada: al conductor `actual_*`
+    // le trae también la suya por revisar.
+    actualArrival: times ? times.arrival.at : toDateOrNull(api.actual_arrival),
     estimatedDeparture: toDateOrNull(api.estimated_departure),
-    actualDeparture: toDateOrNull(api.actual_departure),
+    actualDeparture: times
+      ? times.departure.at
+      : toDateOrNull(api.actual_departure),
+    ...(times ? { times } : {}),
 
     // Estado
     status: api.status,

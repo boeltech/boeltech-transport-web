@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { Flag, Loader2 } from "lucide-react";
 
-import type {
-  CfdiEmissionIntent,
-  TrackingEvent,
-  TripCargo,
-  TripStop,
+import {
+  listPendingStopTimes,
+  type CfdiEmissionIntent,
+  type TrackingEvent,
+  type TripCargo,
+  type TripStop,
 } from "@features/trips/domain";
 import { useRegisterTrackingEvent } from "@features/trips/application";
 import { useToast } from "@shared/hooks";
@@ -44,6 +45,13 @@ import {
   resolveSinCfdiCargoApiErrorMessage,
   sinCfdiCargoBlockReason,
 } from "../../utils/tripSinCfdiCargoGating";
+import {
+  readStopTimeRejection,
+  type StopTimeRejection,
+} from "../../helpers/stopTimeRejection";
+import { stopTimesCopy } from "../../copy/tripDetail/stopTimesCopy";
+import { StopTimeNotice } from "./StopTimeNotice";
+import { StopTimeRejectionAction } from "./StopTimeRejectionAction";
 import { TrackingGpsCaptureSection } from "./TrackingGpsCaptureSection";
 import { TrackingOccurredAtField } from "./TrackingOccurredAtField";
 import {
@@ -114,6 +122,9 @@ function QuickCloseTripSheetBody({
   );
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
+  const [rejection, setRejection] = useState<StopTimeRejection | null>(null);
+  /** Se cierra igual; después ya no se podrán corregir. */
+  const pendingTimesCount = listPendingStopTimes(stops).length;
   const [mileageError, setMileageError] = useState<string | null>(null);
   const [closureNotes, setClosureNotes] = useState("");
   const [cargoGateAlert, setCargoGateAlert] = useState(false);
@@ -183,6 +194,12 @@ function QuickCloseTripSheetBody({
         setTimeError(closeTimeError);
         return;
       }
+      const rejected = readStopTimeRejection(error, stops);
+      if (rejected) {
+        setRejection(rejected);
+        setTimeError(rejected.message);
+        return;
+      }
       toast({
         title: copy.toast.quickCloseFailed,
         description:
@@ -231,6 +248,7 @@ function QuickCloseTripSheetBody({
     }
 
     if (hasError || parsed === null) return;
+    setRejection(null);
 
     const occurredAtIso = localInputToUtcIso(occurredAt);
     const trimmedNotes = closureNotes.trim();
@@ -277,6 +295,12 @@ function QuickCloseTripSheetBody({
           ]}
         />
 
+        {pendingTimesCount > 0 ? (
+          <StopTimeNotice className="text-sm">
+            {stopTimesCopy.pendingAtClose(pendingTimesCount)}
+          </StopTimeNotice>
+        ) : null}
+
         <TrackingOccurredAtField
           id="quick-close-occurred-at"
           label={copy.sheet.quickCloseOccurredAtLabel}
@@ -288,6 +312,16 @@ function QuickCloseTripSheetBody({
           disabled={pending}
           error={Boolean(timeError)}
           errorMessage={timeError}
+        />
+        <StopTimeRejectionAction
+          tripId={tripId}
+          stops={stops}
+          rejection={rejection}
+          fieldId="quick-close-occurred-at"
+          onCorrected={() => {
+            setRejection(null);
+            setTimeError(null);
+          }}
         />
 
         <div className="space-y-2">

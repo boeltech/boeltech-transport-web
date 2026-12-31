@@ -21,6 +21,7 @@ import type {
   CargoMovementTypeValue,
 } from "@features/trips/domain";
 import type { ApiApprovalBlockRaw } from "@features/approvals";
+import type { ApiStopTimes } from "./stop-times-mappers";
 
 // ============================================================================
 // REFERENCE RESPONSES
@@ -388,6 +389,7 @@ export interface ApiStopResponse {
   actual_arrival: string | null;
   estimated_departure: string | null;
   actual_departure: string | null;
+  times?: ApiStopTimes | null;
 
   // Estado
   status: StopStatusValue;

@@ -21,7 +21,14 @@ import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils"
 import { trackingCopy } from "../../copy";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import { showTripDetailErrorToast } from "../../helpers/toastTripDetailError";
+import {
+  pendingReviewMessage,
+  readStopTimeRejection,
+  stopTimeWarningMessages,
+  type StopTimeRejection,
+} from "../../helpers/stopTimeRejection";
 import { formatStopActionShortLabel } from "../trackingActionLabels";
+import { StopTimeRejectionAction } from "./StopTimeRejectionAction";
 import { TrackingGpsCaptureSection } from "./TrackingGpsCaptureSection";
 import { TrackingOccurredAtField } from "./TrackingOccurredAtField";
 import { TrackingSheetConfirmEffects } from "./TrackingSheetConfirmEffects";
@@ -104,23 +111,36 @@ function RegisterStopTrackingEventSheetBody({
   const [notes, setNotes] = useState("");
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [occurredAtError, setOccurredAtError] = useState<string | null>(null);
+  const [rejection, setRejection] = useState<StopTimeRejection | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const idempotencyKey = useMemo(() => createTrackingIdempotencyKey(), []);
   const copy = trackingCopy;
 
   const registerMutation = useRegisterTrackingEvent({
-    onSuccess: () => {
+    onSuccess: (result) => {
       const label = stopToastLabel(stop, displayOrder);
+      const pendingReview = pendingReviewMessage(result, mode);
       toast({
         title:
-          mode === "arrival"
+          pendingReview ??
+          (mode === "arrival"
             ? copy.toast.arrivalRegistered(label)
-            : copy.toast.departureRegistered(label),
-        variant: "success",
+            : copy.toast.departureRegistered(label)),
+        variant: pendingReview ? "info" : "success",
       });
+      stopTimeWarningMessages(result).forEach((title) =>
+        toast({ title, variant: "warning" }),
+      );
       onOpenChange(false);
     },
     onError: (error) => {
+      const rejected = readStopTimeRejection(error, orderedStops);
+      if (rejected) {
+        setRejection(rejected);
+        setFormError(null);
+        setOccurredAtError(rejected.message);
+        return;
+      }
       showTripDetailErrorToast(toast, error, copy.toast.registerFailed, {
         setInlineError: setFormError,
         seeInlineCopy: tripFiscalCopy.overlayErrorSeeInline,
@@ -155,6 +175,7 @@ function RegisterStopTrackingEventSheetBody({
     }
 
     if (hasError) return;
+    setRejection(null);
     registerMutation.mutate({
       tripId,
       event: {
@@ -204,6 +225,16 @@ function RegisterStopTrackingEventSheetBody({
           disabled={pending}
           error={Boolean(occurredAtError)}
           errorMessage={occurredAtError}
+        />
+        <StopTimeRejectionAction
+          tripId={tripId}
+          stops={orderedStops}
+          rejection={rejection}
+          fieldId="tracking-event-occurred-at"
+          onCorrected={() => {
+            setRejection(null);
+            setOccurredAtError(null);
+          }}
         />
 
         <TrackingGpsCaptureSection

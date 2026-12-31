@@ -3,6 +3,8 @@ import {
   validateOperationalReadiness,
 } from "@boeltech/cfdi-domain";
 import {
+  hasStopArrived,
+  hasStopDeparted,
   StopStatus,
   StopType,
   isUnifiedAddressId,
@@ -16,6 +18,10 @@ import { formatDateTime } from "@shared/utils/dateUtils";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { progressCopy } from "../../copy/tripDetail/progressCopy";
 import { routeCopy } from "../../copy/tripDetail/routeCopy";
+import {
+  resolveStopTimeDisplay,
+  stopTimeSourceLabel,
+} from "../../helpers/stopTimeDisplay";
 
 const copy = routeCopy;
 const stopBadgeCopy = progressCopy.label;
@@ -264,6 +270,21 @@ export type StopTimeDisplayRow = {
   value: string;
 };
 
+/** Fila de una hora que no es la registrada; `null` si aplica la fila de siempre. */
+function getStopTimeRowBySource(
+  stop: TripStop,
+  kind: StopTimeFieldKind,
+): StopTimeDisplayRow | null {
+  const time = resolveStopTimeDisplay(stop, kind);
+  if (!time || time.state === "none" || time.state === "registered") return null;
+
+  return {
+    kind,
+    label: stopTimeSourceLabel(time.state, kind),
+    value: time.at ? formatStopTimeForDisplay(time.at) : "",
+  };
+}
+
 /**
  * Filas de tiempo a mostrar en UI según rol de la parada.
  * Origen: solo salida (parada o programación del viaje).
@@ -273,8 +294,17 @@ export function getStopTimeDisplayRows(
   category: RouteStopCategory,
   tripTimes?: TripScheduleTimes,
 ): StopTimeDisplayRow[] {
+  const fromSource = (kind: StopTimeFieldKind) =>
+    getStopTimeRowBySource(stop, kind);
+
   if (category === "origin") {
-    const actual = stop.actualDeparture ?? tripTimes?.actualDeparture ?? null;
+    const bySource = fromSource("departure");
+    if (bySource) return [bySource];
+
+    // Con `times` no se usa la hora del viaje: puede ser la del despacho.
+    const actual =
+      stop.actualDeparture ??
+      (stop.times ? null : (tripTimes?.actualDeparture ?? null));
     const scheduled =
       stop.estimatedDeparture ?? tripTimes?.scheduledDeparture ?? null;
     const usesTripSchedule =
@@ -305,7 +335,7 @@ export function getStopTimeDisplayRows(
 
   if (category === "destination") {
     return [
-      {
+      fromSource("arrival") ?? {
         kind: "arrival",
         label: stop.actualArrival
           ? copy.label.actualArrival
@@ -315,15 +345,27 @@ export function getStopTimeDisplayRows(
     ];
   }
 
+  const arrivalRow: StopTimeDisplayRow = fromSource("arrival") ?? {
+    kind: "arrival",
+    label: stop.actualArrival
+      ? copy.label.actualArrival
+      : copy.label.estimatedArrivalWaypoint,
+    value: formatStopTimeForDisplay(stop.actualArrival ?? stop.estimatedArrival),
+  };
+  const departureBySource = fromSource("departure");
+  // Con `times`, una salida sin hora ni estimada no se anuncia, igual que en Paradas.
+  if (
+    stop.times &&
+    !departureBySource &&
+    !stop.actualDeparture &&
+    !stop.estimatedDeparture
+  ) {
+    return [arrivalRow];
+  }
+
   return [
-    {
-      kind: "arrival",
-      label: stop.actualArrival
-        ? copy.label.actualArrival
-        : copy.label.estimatedArrivalWaypoint,
-      value: formatStopTimeForDisplay(stop.actualArrival ?? stop.estimatedArrival),
-    },
-    {
+    arrivalRow,
+    departureBySource ?? {
       kind: "departure",
       label: stop.actualDeparture
         ? copy.label.actualDeparture
@@ -353,14 +395,19 @@ export function getStopOperationalVisitState(
   }
 
   if (category === "origin") {
-    if (stop.actualDeparture || tripTimes?.actualDeparture) return "visited";
+    if (
+      hasStopDeparted(stop) ||
+      (!stop.times && tripTimes?.actualDeparture)
+    ) {
+      return "visited";
+    }
     return "pending";
   }
   if (category === "destination") {
-    if (stop.actualArrival) return "at_stop";
+    if (hasStopArrived(stop)) return "at_stop";
     return "pending";
   }
-  if (stop.actualArrival && !stop.actualDeparture) return "at_stop";
+  if (hasStopArrived(stop) && !hasStopDeparted(stop)) return "at_stop";
   return "pending";
 }
 

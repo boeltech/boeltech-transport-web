@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
-import type {
-  CfdiEmissionIntent,
-  TrackingEvent,
-  TripCargo,
-  TripStop,
+import {
+  listPendingStopTimes,
+  type CfdiEmissionIntent,
+  type TrackingEvent,
+  type TripCargo,
+  type TripStop,
 } from "@features/trips/domain";
 import { validateCargoBeforeDeparture } from "../../utils/trackingCargoGating";
 import {
@@ -46,6 +47,13 @@ import {
   resolveCloseTimeApiError,
   validateCloseTime,
 } from "../../helpers/closeTime";
+import {
+  readStopTimeRejection,
+  type StopTimeRejection,
+} from "../../helpers/stopTimeRejection";
+import { stopTimesCopy } from "../../copy/tripDetail/stopTimesCopy";
+import { StopTimeNotice } from "./StopTimeNotice";
+import { StopTimeRejectionAction } from "./StopTimeRejectionAction";
 import { TrackingGpsCaptureSection } from "./TrackingGpsCaptureSection";
 import { TrackingOccurredAtField } from "./TrackingOccurredAtField";
 import { TrackingSheetConfirmEffects } from "./TrackingSheetConfirmEffects";
@@ -138,6 +146,9 @@ function RegisterTripArrivalSheetBody({
   );
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
+  const [rejection, setRejection] = useState<StopTimeRejection | null>(null);
+  /** Se cierra igual; después ya no se podrán corregir. */
+  const pendingTimesCount = listPendingStopTimes(orderedStops).length;
   const [mileageError, setMileageError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [closureNotes, setClosureNotes] = useState("");
@@ -208,6 +219,12 @@ function RegisterTripArrivalSheetBody({
         setTimeError(closeTimeError);
         return;
       }
+      const rejected = readStopTimeRejection(error, orderedStops);
+      if (rejected) {
+        setRejection(rejected);
+        setTimeError(rejected.message);
+        return;
+      }
       toast({
         title: copy.toast.tripCloseFailed,
         description:
@@ -272,6 +289,7 @@ function RegisterTripArrivalSheetBody({
     }
 
     if (hasError || parsed === null) return;
+    setRejection(null);
 
     const occurredAtIso = localInputToUtcIso(occurredAt);
     const trimmedNotes = closureNotes.trim();
@@ -328,6 +346,12 @@ function RegisterTripArrivalSheetBody({
           </p>
         ) : null}
 
+        {pendingTimesCount > 0 ? (
+          <StopTimeNotice className="text-sm">
+            {stopTimesCopy.pendingAtClose(pendingTimesCount)}
+          </StopTimeNotice>
+        ) : null}
+
         <TrackingOccurredAtField
           id="trip-arrival-occurred-at"
           label={copy.label.occurredAtArrival}
@@ -339,6 +363,16 @@ function RegisterTripArrivalSheetBody({
           disabled={pending}
           error={Boolean(timeError)}
           errorMessage={timeError}
+        />
+        <StopTimeRejectionAction
+          tripId={tripId}
+          stops={orderedStops}
+          rejection={rejection}
+          fieldId="trip-arrival-occurred-at"
+          onCorrected={() => {
+            setRejection(null);
+            setTimeError(null);
+          }}
         />
 
         <div className="space-y-2">

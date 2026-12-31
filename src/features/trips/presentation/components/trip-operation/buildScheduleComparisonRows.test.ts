@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { TripStatus, type Trip } from "@features/trips/domain";
+import type { ApiStopTime } from "@features/trips/infrastructure/api/stop-times-mappers";
+import {
+  EMPTY_TIME,
+  pendingReport,
+  registeredTime,
+} from "@features/trips/test/stopTimesFixture";
+import {
+  atClose,
+  closedTripFields,
+  switchOffClosedFields,
+} from "@features/trips/test/closedTripFixture";
 
 import {
   buildScheduleComparisonRows,
@@ -21,6 +32,104 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
     ...overrides,
   } as Trip;
 }
+
+const closedTrip = (...times: Parameters<typeof closedTripFields>) =>
+  makeTrip(closedTripFields(...times));
+const switchOffClosedTrip = () => makeTrip(switchOffClosedFields());
+
+describe("con el origen de la hora", () => {
+  it("registrada: usa la de la parada, con diferencia y duración", () => {
+    const trip = closedTrip(registeredTime("15:30", "Irene Salas"));
+    const [departure, arrival] = buildScheduleComparisonRows(trip);
+    expect(departure.actual).toMatch(/^12 ene 2027, 07:30$/);
+    expect(departure.difference).toMatch(/30 min después/);
+    expect(arrival.actual).toMatch(/^12 ene 2027, 15:30$/);
+    expect(arrival.difference).toMatch(/10 min después/);
+    expect(buildScheduleFooterText(trip)).toMatch(/Duración.* 8 h/);
+  });
+
+  it("del cierre: conserva la etiqueta y calcula, como antes", () => {
+    const trip = closedTrip(atClose("trip_close"));
+    const arrival = buildScheduleComparisonRows(trip)[1];
+    expect(arrival.actualSource).toBe("Hora del cierre");
+    expect(arrival.actual).toBe("12 ene 2027, 18:30");
+    expect(arrival.difference).toMatch(/3 h 10 min después/);
+    expect(buildScheduleFooterText(trip)).toMatch(/Duración.* 11 h/);
+  });
+
+  it("cerrado con el interruptor apagado: sin horas por revisar, igual que del cierre", () => {
+    const trip = switchOffClosedTrip();
+    const [departure, arrival] = buildScheduleComparisonRows(trip);
+    expect(departure).toMatchObject({
+      actualSource: null,
+      difference: "30 min después",
+    });
+    expect(arrival).toMatchObject({
+      actualSource: "Hora del cierre",
+      difference: "3 h 10 min después",
+    });
+    expect(buildScheduleFooterText(trip)).toMatch(/Duración.* 11 h/);
+  });
+
+  it.each([
+    [
+      "calculada",
+      atClose("calculated_at_close"),
+      /^Calculada al cerrar 12 ene 2027, 18:30$/,
+    ],
+    [
+      "sin confirmar",
+      {
+        ...atClose("trip_close"),
+        report: pendingReport({ status: "unconfirmed" }),
+      },
+      /^Llegada sin confirmar 12 ene 2027, 10:15$/,
+    ],
+    [
+      "por revisar",
+      { ...EMPTY_TIME, report: pendingReport() },
+      /^Llegada por revisar 12 ene 2027, 10:15$/,
+    ],
+    [
+      "por confirmar, sin hora",
+      { at: null, source: null, report: { status: "unconfirmed" } } as ApiStopTime,
+      /^Llegada por confirmar$/,
+    ],
+    ["sin hora", EMPTY_TIME, /^—$/],
+  ])("llegada %s: no se calcula", (_name, time, expected) => {
+    const trip = closedTrip(time);
+    const arrival = buildScheduleComparisonRows(trip)[1];
+    expect(
+      [arrival.actualSource, arrival.actual].filter(Boolean).join(" "),
+    ).toMatch(expected);
+    expect(arrival.difference).toBe("—");
+    expect(buildScheduleFooterText(trip) ?? "").not.toMatch(/Duración/);
+  });
+
+  it("salida del origen sin registrar: no usa la del viaje ni la programada", () => {
+    const trip = closedTrip(
+      registeredTime("15:30", "Irene Salas"),
+      EMPTY_TIME,
+    );
+    const departure = buildScheduleComparisonRows(trip)[0];
+    expect(departure.actual).toBe("—");
+    expect(departure.difference).toBe("—");
+    expect(buildScheduleFooterText(trip) ?? "").not.toMatch(/Duración/);
+  });
+
+  it("paradas sin `times`: la hora del viaje, como antes", () => {
+    const closed = closedTrip(atClose("trip_close"));
+    const trip = {
+      ...closed,
+      stops: closed.stops?.map((stop) => ({ ...stop, times: undefined })),
+    } as Trip;
+    const [departure, arrival] = buildScheduleComparisonRows(trip);
+    expect(departure.actual).toMatch(/07:10$/);
+    expect(arrival.actual).toMatch(/^12 ene 2027, 18:30$/);
+    expect(arrival.difference).toMatch(/después/);
+    expect(buildScheduleFooterText(trip)).toMatch(/Duración/);
+  });
+});
 
 describe("buildScheduleComparisonRows", () => {
   it("arma filas Salida/Llegada con diferencia y odómetro", () => {

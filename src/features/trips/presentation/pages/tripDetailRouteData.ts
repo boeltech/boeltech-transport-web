@@ -1,6 +1,7 @@
 import {
   calculateStopsProgress,
   getOrderedStops,
+  stopsReportTimes,
   type TrackingTimeline,
   type Trip,
   type TripStop,
@@ -32,6 +33,8 @@ export function buildTripRouteDetailView(
   }
 
   const orderedStops = getOrderedStops(timeline.stops);
+  // Con `times` se acepta también el vacío del servidor: sin respaldo del detalle.
+  const serverTimes = stopsReportTimes(orderedStops);
 
   return {
     trip: {
@@ -40,8 +43,11 @@ export function buildTripRouteDetailView(
       scheduledDeparture:
         timeline.trip.scheduledDeparture ?? trip.scheduledDeparture,
       scheduledArrival: timeline.trip.scheduledArrival ?? trip.scheduledArrival,
-      actualDeparture: timeline.trip.actualDeparture ?? trip.actualDeparture,
-      actualArrival: timeline.trip.actualArrival ?? trip.actualArrival,
+      actualDeparture:
+        timeline.trip.actualDeparture ??
+        (serverTimes ? null : trip.actualDeparture),
+      actualArrival:
+        timeline.trip.actualArrival ?? (serverTimes ? null : trip.actualArrival),
       mileage: {
         start: timeline.trip.startMileage ?? trip.mileage.start,
         end: timeline.trip.endMileage ?? trip.mileage.end,

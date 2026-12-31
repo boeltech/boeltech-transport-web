@@ -1,5 +1,6 @@
 import {
   getOrderedStops,
+  hasStopArrived,
   TripOperationalOutcome,
   TripStatus,
   type TripCargo,
@@ -47,7 +48,7 @@ export function canQuickCloseTrip(
 
   const orderedStops = getOrderedStops(stops);
   const destination = findDestinationStop(orderedStops);
-  if (destination?.actualArrival != null) {
+  if (destination && hasStopArrived(destination)) {
     if (isStopVisitActive(destination, tripStatus)) {
       if (hasUnresolvedCargoAtStop(destination, cargos, orderedStops)) {
         return false;

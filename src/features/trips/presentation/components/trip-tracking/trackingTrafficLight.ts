@@ -8,6 +8,8 @@ import {
 } from "@boeltech/cfdi-domain";
 import {
   getOrderedStops,
+  hasStopArrived,
+  hasStopDeparted,
   type TripStatusType,
   type TripStop,
 } from "@features/trips/domain";
@@ -16,12 +18,12 @@ import { trackingCopy } from "../../copy";
 
 export type { TrackingTrafficLight };
 
-/** Parada en andén: llegada real sin salida registrada. */
+/** Parada en andén: llegó, aunque la hora siga por revisar, y no ha salido. */
 export function findStopAtDock(
   stops: readonly TripStop[],
 ): TripStop | undefined {
   return getOrderedStops(stops).find(
-    (stop) => stop.actualArrival != null && stop.actualDeparture == null,
+    (stop) => hasStopArrived(stop) && !hasStopDeparted(stop),
   );
 }
 

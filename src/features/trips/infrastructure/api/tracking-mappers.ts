@@ -38,6 +38,17 @@ export function mapApiTrackingEvent(
     capturedByName: api.captured_by_name ?? null,
     capturedVia: api.captured_via,
     idempotencyKey: api.idempotency_key,
+    ...(api.correction
+      ? {
+          correction: {
+            previousOccurredAt: new Date(api.correction.previous_occurred_at),
+            from: api.correction.from,
+            reason: api.correction.reason ?? null,
+          },
+        }
+      : {}),
+    ...(api.replaced ? { replaced: true } : {}),
+    ...(api.review?.status === "pending" ? { pendingReview: true } : {}),
   };
 }
 

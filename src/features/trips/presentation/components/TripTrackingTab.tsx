@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@shared/ui/dropdown-menu";
 import { Skeleton } from "@shared/ui/skeleton";
+import { cn } from "@shared/lib/utils/cn";
 import { formatDateTime, formatTime } from "@shared/utils/dateUtils";
 import {
   AlertTriangle,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import {
   getOrderedStops,
+  stopsReportTimes,
   TripStatus,
   type CfdiEmissionIntent,
   type TripOperationalOutcomeType,
@@ -81,6 +83,8 @@ import {
   type TrackingContactInfo,
   type TrackingOperationalFocusRequest,
 } from "./trip-tracking";
+import { StopTimeSheets } from "./trip-tracking/StopTimeSheets";
+import { useStopTimeSheets } from "./trip-tracking/useStopTimeSheets";
 import {
   cargoActionToStatus,
   type CargoManualAction,
@@ -88,9 +92,19 @@ import {
 import { sinCfdiCargoBlockReason } from "../utils/tripSinCfdiCargoGating";
 import { getCargoStatusVariant } from "./trip-cargos/tripCargoDetailHelpers";
 import { useToast } from "@shared/hooks";
-import { isClientPortalRole, isDriverPortalRole } from "@shared/constants/roles";
+import {
+  isClientPortalRole,
+  isDriverPortalRole,
+  ROLES,
+} from "@shared/constants/roles";
 import { usePermissions, useRole } from "@shared/permissions";
 import { tripDetailCopy } from "../copy";
+import { stopTimesCopy } from "../copy/tripDetail/stopTimesCopy";
+import {
+  formatStopClock,
+  formatStopTimeEventTitle,
+  isStopTimeEvent,
+} from "../helpers/stopTimeDisplay";
 import { showTripDetailErrorToast } from "../helpers/toastTripDetailError";
 
 /**
@@ -158,6 +172,14 @@ export function TripTrackingTab({
   const role = useRole();
   const isDriverPortal = isDriverPortalRole(role);
   const isClientPortal = isClientPortalRole(role);
+  const stopTimesViewer = isClientPortal
+    ? "client"
+    : isDriverPortal
+      ? "driver"
+      : role === ROLES.OPERATOR
+        ? "operator"
+        : "office";
+  const stopTimeSheets = useStopTimeSheets();
   const [searchParams, setSearchParams] = useSearchParams();
   const canUpdateTrip = hasPermission("trips", "update");
   const canOperateTracking =
@@ -482,8 +504,15 @@ export function TripTrackingTab({
   const estimatedArrivalLabel = useMemo(() => {
     const eta = timeline?.progress.estimatedArrival;
     if (!eta) return null;
-    return trackingCopy.label.arrivesAt(formatTime(eta.toISOString()));
-  }, [timeline?.progress.estimatedArrival]);
+    if (!stopsReportTimes(timeline.stops)) {
+      return trackingCopy.label.arrivesAt(formatTime(eta.toISOString()));
+    }
+    // Cerrado, lo previsto ya no aplica; en ruta, mismo formato que las horas.
+    return timeline.trip.status === TripStatus.COMPLETED ||
+      timeline.trip.status === TripStatus.CANCELLED
+      ? null
+      : trackingCopy.label.arrivesAt(formatStopClock(eta));
+  }, [timeline]);
 
   if (timelineQuery.isLoading) {
     return (
@@ -513,6 +542,8 @@ export function TripTrackingTab({
     );
   }
 
+  const showStopTimeAuthors =
+    !isClientPortal && stopsReportTimes(orderedStops);
   const canOperateStops =
     canOperateTracking && tripStatus === TripStatus.IN_PROGRESS;
 
@@ -633,6 +664,10 @@ export function TripTrackingTab({
             returnReplanRequired={returnReplanRequired}
             onPlanReturn={onPlanReturn}
             getCargoStatusVariant={getCargoStatusVariant}
+            scheduledDeparture={timeline.trip.scheduledDeparture}
+            stopTimesViewer={stopTimesViewer}
+            onCorrectStopTime={stopTimeSheets.openCorrect}
+            onReviewStopTime={stopTimeSheets.openReview}
           />
           <TrackingStatesLegend showCargo={cargos.length > 0} />
           <TripTrackingContactCard contact={contact} />
@@ -801,6 +836,17 @@ export function TripTrackingTab({
                       event.eventType,
                     );
                     const timelineBody = getTrackingEventTimelineBody(event);
+                    const stopTimeTitle = formatStopTimeEventTitle(
+                      event,
+                      orderedStops,
+                    );
+                    /** Con horas por origen se dice quién puso cada una. */
+                    const authorMeta =
+                      showStopTimeAuthors && isStopTimeEvent(event)
+                        ? [event.capturedByName, event.correction?.reason]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : "";
                     const incidentMeta =
                       event.eventType === "incident"
                         ? getTrackingIncidentTimelineMeta(event)
@@ -836,14 +882,21 @@ export function TripTrackingTab({
                       id: event.id,
                       icon: <EventIcon className="h-4 w-4" />,
                       completed:
-                        event.eventType === "trip_arrived" ||
-                        event.eventType === "stop_departed" ||
-                        event.eventType === "false_trip_declared",
+                        !event.replaced &&
+                        (event.eventType === "trip_arrived" ||
+                          event.eventType === "stop_departed" ||
+                          event.eventType === "false_trip_declared"),
                       content: (
                         <div className="min-w-0 py-0.5">
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                            <p className="text-sm font-medium">
+                            <p
+                              className={cn(
+                                "text-sm font-medium",
+                                event.replaced && "text-muted-foreground",
+                              )}
+                            >
                               {returnPlannedTitle ??
+                                stopTimeTitle ??
                                 formatTrackingEventLabel(
                                   event.eventType,
                                   relatedStop,
@@ -857,12 +910,27 @@ export function TripTrackingTab({
                                 {trackingCopy.hint.incidentClosedChip}
                               </Badge>
                             ) : null}
-                            <p className="text-xs text-muted-foreground tabular-nums">
+                            <p
+                              className={cn(
+                                "text-xs text-muted-foreground tabular-nums",
+                                event.replaced && "line-through",
+                              )}
+                            >
+                              {event.replaced ? (
+                                <span className="sr-only">
+                                  {stopTimesCopy.replacedTime}{" "}
+                                </span>
+                              ) : null}
                               {formatDateTime(
                                 event.occurredAt.toISOString(),
                               )}
                             </p>
                           </div>
+                          {authorMeta ? (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {authorMeta}
+                            </p>
+                          ) : null}
                           {returnPlannedMeta.length > 0 ? (
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {returnPlannedMeta.join(" · ")}
@@ -931,6 +999,12 @@ export function TripTrackingTab({
           </Card>
         </div>
       </section>
+
+      <StopTimeSheets
+        tripId={tripId}
+        stops={orderedStops}
+        sheets={stopTimeSheets}
+      />
 
       <TripTrackingStopWorkbenchSheet
         open={workbenchSheetOpen}

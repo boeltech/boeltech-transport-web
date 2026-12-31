@@ -112,6 +112,11 @@ export function TripJourneyStrip({ model, className }: TripJourneyStripProps) {
             >
               {fact.value}
             </span>
+            {fact.source ? (
+              <span className="text-xs text-muted-foreground">
+                {fact.source}
+              </span>
+            ) : null}
             {fact.detail ? (
               <span
                 className={cn(

@@ -65,7 +65,6 @@ import {
   useTripExpensesSummary,
   useTripRevenueSplit,
   calculateDistance,
-  calculateTripDuration,
   formatDuration,
 } from "@features/trips";
 import {
@@ -85,6 +84,7 @@ import {
   CargoStatus,
   canReassignTripFleet,
   getOrderedStops,
+  hasStopArrived,
   hasOperationalCashCollected,
 } from "@features/trips/domain";
 
@@ -121,6 +121,7 @@ import { tripHasInferredReturnStop } from "../components/trip-tracking/planRetur
 import { buildRegisterCollectionPath } from "@features/finance/application";
 import { tripFiscalCopy } from "../copy/tripFiscalCopy";
 import { buildTripJourneyStripModel } from "../helpers/buildTripJourneyStripModel";
+import { resolveTripDurationHours } from "../helpers/tripActualTime";
 import { canShowSinCfdiRegisterCashCta } from "../utils/tripSinCfdiCashGating";
 import {
   formatTripLateDelayChip,
@@ -1426,7 +1427,7 @@ export function TripDetailPage() {
   const resolvedDisplayStatus: TripStatusType = trip.status;
   const tripForMetrics = routeDetail?.trip ?? trip;
   const distance = calculateDistance(tripForMetrics.mileage);
-  const duration = calculateTripDuration(tripForMetrics);
+  const duration = resolveTripDurationHours(tripForMetrics);
 
   const usesLiveCargos =
     fetchCargos ||
@@ -2091,9 +2092,7 @@ export function TripDetailPage() {
                   scheduledArrival={trip.scheduledArrival}
                   vehicleId={trip.vehicleId}
                   driverId={trip.driverId}
-                  hasRealArrival={orderedStops.some(
-                    (stop) => stop.actualArrival != null,
-                  )}
+                  hasRealArrival={orderedStops.some(hasStopArrived)}
                   hasDeliveredCargo={cargos.some(
                     (cargo) => cargo.status === CargoStatus.DELIVERED,
                   )}
