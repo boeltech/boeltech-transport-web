@@ -578,6 +578,11 @@ describe("todayItemReason", () => {
     [{}, "2 facturas · lo hace Laura Ortiz · vence en 2 días"],
     [{ responsibleAssumed: true, daysLeft: 1 }, "2 facturas · falta confirmar quién lo hace · vence mañana"],
     [{ status: "overdue", daysLeft: -1 }, "2 facturas · lo hace Laura Ortiz · venció el 5 ene 2027 · hay que hacerlo hoy"],
+    [{ coexistsActive: true, invoiceCount: 1, status: "pending" }, /1 factura · falta el folio · vence el 5 ene 2027(?! ·)/],
+    [
+      { coexistsActive: true, invoiceCount: 1, status: "overdue", daysLeft: -1, responsibleAssumed: true },
+      /1 factura · falta el folio · venció el 5 ene 2027(?! ·)/,
+    ],
   ])("complementos a mano: quién, cuántas y para cuándo %j", (over, text) => {
     mockToday(today({ queues: [queueOf(byHand(over))] }));
     renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });

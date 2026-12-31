@@ -85,6 +85,13 @@ export const FOLIO = {
   voided: null,
 };
 
+export const voidedFolio = (id: string, uuid: string, cause: string, voided_at = "2026-12-14T23:40:00.000Z") => ({
+  ...FOLIO,
+  id,
+  uuid,
+  voided: { cause, reason: "x", voided_by_name: "Daniel Vega", voided_at },
+});
+
 /** GET /platform/external-complements/:id */
 export const complementOf = (over: Record<string, unknown> = {}, ids = ["a", "b"]) => ({
   data: {
@@ -117,6 +124,37 @@ export const CAPTURED = {
   current_folio: FOLIO,
   folios: [FOLIO],
 };
+
+/** El del sistema para ese pago, que se conserva junto con el hecho a mano. */
+export const COEXISTS = {
+  cfdi_id: "k-1",
+  uuid: "E5E5E5E5-5555-4555-8555-000000000005",
+  status: "stamped",
+  amount_cents: CENTS,
+  covered_folios: ["TLXC-2611-0012"],
+  covered_invoices: [
+    { charge_folio: "TLXC-2611-0012", uuid: "B27E90C4-15AF-4D63-8E7B-60F9A3D1C852", paid_cents: CENTS },
+  ],
+  credit_paid_cents: CENTS * 2,
+};
+/** Solo con la factura hecha por fuera. */
+export const coexistingOf = (over: Record<string, unknown> = {}, ours: Record<string, unknown> = {}) =>
+  complementOf({ coexists_with: { ...COEXISTS, ...ours }, ...over }, ["a"]);
+
+/** POST /platform/external-complements/:id/check-sat */
+export const checkedOf = (result: string, over: Record<string, unknown> = {}) => ({
+  data: {
+    ...coexistingOf(over, result === "cancelled" ? { status: "cancelled" } : {}).data,
+    sat_check: { result, cfdi_id: COEXISTS.cfdi_id, uuid: COEXISTS.uuid },
+  },
+});
+/** El guardado ya no está timbrado: no se le pregunta al SAT. */
+export const notCheckedOf = (status: string) => ({
+  data: {
+    ...coexistingOf({}, { status }).data,
+    sat_check: { result: "not_needed", cfdi_id: null, uuid: null },
+  },
+});
 
 export const previewOf = (over: Record<string, unknown> = {}) => ({
   data: {

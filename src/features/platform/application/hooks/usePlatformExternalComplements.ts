@@ -38,5 +38,19 @@ function useFolioMutation<T extends { complementId: string }>(
 export const useCaptureExternalFolio = () =>
   useFolioMutation((payload: CaptureExternalFolioPayload) => platformExternalComplementsApi.captureFolio(payload));
 
+/** Cómo está en el SAT el del sistema, antes de capturar el hecho a mano. */
+export const useCheckExternalComplementSat = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...SEND_ONCE,
+    mutationFn: (complementId: string) => platformExternalComplementsApi.checkSat(complementId),
+    onSuccess: ({ detail, sat }, complementId) => {
+      queryClient.setQueryData(externalComplementQueryKeys.detail(complementId), detail);
+      // Cancelado, el pendiente cambia en las demás pantallas.
+      if (sat === "cancelled") refreshCharges(queryClient);
+    },
+  });
+};
+
 export const useVoidExternalFolio = () =>
   useFolioMutation((payload: VoidExternalFolioPayload) => platformExternalComplementsApi.voidFolio(payload));

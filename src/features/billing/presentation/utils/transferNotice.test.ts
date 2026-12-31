@@ -38,6 +38,12 @@ function notice(
     paidOn: "2026-12-09",
     trackingKey: "2026120940014BMOV000041234567",
     fileName: "comprobante.pdf",
+    version: 1,
+    items: [],
+    fileSize: 188416,
+    responseMessage: null,
+    receivedAmountCents: null,
+    cardWillResume: false,
     reportedByName: "Rosa Alcántara",
     reportedAt: "2026-12-10T16:00:00.000Z",
     ...over,
@@ -47,10 +53,18 @@ function notice(
 const IN_REVIEW = { id: "n-1", status: "in_review" } as const;
 const OCTOBER = { id: "inv-oct", periodKey: "2026-10" };
 
+function viewTexts(
+  view: ReturnType<typeof resolveTransferNoticeViews>[number] | undefined,
+): string[] {
+  return (view?.paragraphs ?? []).map(
+    ({ before, strong, after }) => `${before}${strong ?? ""}${after ?? ""}`,
+  );
+}
+
 function textOf(
   line: ReturnType<typeof resolveTransferReviewLines>["lines"][number],
 ): string {
-  return `${line.before}${line.amount ?? ""}${line.between}${line.strong}${line.after}`;
+  return `${line.before}${line.amount ?? ""}${line.between}${line.strong}${line.strongLink ? `${line.strongLink}.` : ""}${line.after}`;
 }
 
 describe("isChargeUnderReview", () => {
@@ -221,7 +235,7 @@ describe("resolveTransferReviewLines", () => {
       notices: [notice()],
       withCard: false,
     });
-    expect(view?.paragraphs).toEqual([
+    expect(viewTexts(view)).toEqual([
       `${label.charAt(0).toUpperCase()}${label.slice(1)}, $5,180.56. No la pagues de nuevo.`,
     ]);
   });
@@ -238,20 +252,58 @@ describe("resolveTransferReviewLines", () => {
     expect(lines[0]?.contact).toBe(false);
   });
 
-  it("sin nada en revisión no hay líneas", () => {
+  it("sin avisos no hay líneas", () => {
     expect(
       resolveTransferReviewLines({
-        invoices: [
-          invoice(),
-          invoice({
-            ...OCTOBER,
-            transferNotice: { id: "n-1", status: "not_found" },
-          }),
-        ],
-        notices: [notice({ status: "not_found" })],
+        invoices: [invoice()],
+        notices: [],
         canPayRest: true,
       }),
-    ).toEqual({ lines: [], payRest: false });
+    ).toEqual({ lines: [], payRest: false, checkFirst: false });
+  });
+
+  it("no encontrado: antes de pagar se revisa el aviso", () => {
+    const lost = { id: "n-1", status: "not_found" } as const;
+    const alone = resolveTransferReviewLines({
+      invoices: [
+        invoice({ transferNotice: lost }),
+        invoice({ ...OCTOBER, transferNotice: lost }),
+      ],
+      notices: [notice({ status: "not_found" })],
+      canPayRest: true,
+    });
+    expect(alone.checkFirst).toBe(true);
+    expect(alone.lines.map(textOf)).toEqual([
+      "No encontramos tu transferencia de $5,180.56. Antes de pagar, revisa tu aviso en Cómo pagas.",
+    ]);
+    const { lines } = resolveTransferReviewLines({
+      invoices: [invoice(), invoice({ ...OCTOBER, transferNotice: lost })],
+      notices: [notice({ status: "not_found", totalCents: 259028 })],
+      canPayRest: true,
+    });
+    expect(lines.map(textOf)).toEqual([
+      "No encontramos tu transferencia de $2,590.28 de octubre 2026. Antes de pagar, revisa tu aviso en Cómo pagas.",
+    ]);
+  });
+
+  it.each([
+    ["solo queda uno no encontrado", []],
+    ["queda uno no encontrado y otro sin aviso", [invoice({ id: "otro", periodKey: "2026-12" })]],
+  ])("«Paga el resto» no sale si %s", (_label, rest) => {
+    const { lines, payRest } = resolveTransferReviewLines({
+      invoices: [
+        ...rest,
+        invoice({ transferNotice: { id: "n-2", status: "not_found" } }),
+        invoice({ ...OCTOBER, transferNotice: IN_REVIEW }),
+      ],
+      notices: [
+        notice({ totalCents: 259028 }),
+        notice({ id: "n-2", status: "not_found", totalCents: 259028 }),
+      ],
+      canPayRest: true,
+    });
+    expect(payRest).toBe(false);
+    expect(lines.map(textOf).join()).not.toContain("Paga el resto");
   });
 });
 
@@ -268,7 +320,7 @@ describe("resolveTransferNoticeViews", () => {
       withCard: false,
     });
     expect(transfer?.title).toBe("Transferencia en revisión");
-    expect(transfer?.paragraphs).toEqual([
+    expect(viewTexts(transfer)).toEqual([
       "No transfieras de nuevo. Boeltech está buscando tu pago en el banco.",
     ]);
     const [card] = resolveTransferNoticeViews({
@@ -276,7 +328,7 @@ describe("resolveTransferNoticeViews", () => {
       notices: [notice()],
       withCard: true,
     });
-    expect(card?.paragraphs).toEqual([
+    expect(viewTexts(card)).toEqual([
       "No cobraremos estos cargos a tu tarjeta mientras buscamos tu pago.",
     ]);
   });
@@ -291,20 +343,240 @@ describe("resolveTransferNoticeViews", () => {
       withCard: false,
     });
     expect(view?.title).toBe("1 transferencia en revisión");
-    expect(view?.paragraphs).toEqual([
+    expect(viewTexts(view)).toEqual([
       "Octubre 2026, $2,590.28. No la pagues de nuevo.",
     ]);
   });
 
-  it("omite avisos sin cargo abierto y los que no están en revisión", () => {
+  it("omite avisos sin cargo abierto y los que cambiaron de estado", () => {
     expect(
       resolveTransferNoticeViews({
         invoices: [
           invoice({ transferNotice: { id: "n-3", status: "other_amount" } }),
         ],
-        notices: [notice(), notice({ id: "n-3", status: "other_amount" })],
+        notices: [notice(), notice({ id: "n-3" })],
         withCard: false,
       }),
     ).toEqual([]);
+  });
+
+  it("los meses salen del aviso, aunque uno ya se haya cerrado", () => {
+    const input = {
+      invoices: [
+        invoice(),
+        invoice({ ...OCTOBER, transferNotice: IN_REVIEW }),
+      ],
+      notices: [notice({ items: items(["2026-09", false], ["2026-10", true]) })],
+    };
+    const [view] = resolveTransferNoticeViews({ ...input, withCard: false });
+    expect(viewTexts(view)).toEqual([
+      "Septiembre y octubre 2026, $5,180.56. No la pagues de nuevo.",
+    ]);
+    const { lines } = resolveTransferReviewLines({
+      ...input,
+      canPayRest: false,
+    });
+    expect(lines[0]?.between).toBe(" de septiembre y octubre 2026. ");
+  });
+
+  it("primero los no encontrados, luego otro monto y al final en revisión", () => {
+    const views = resolveTransferNoticeViews({
+      invoices: [
+        invoice({ transferNotice: IN_REVIEW }),
+        invoice({
+          ...OCTOBER,
+          transferNotice: { id: "n-2", status: "other_amount" },
+        }),
+        invoice({
+          id: "inv-sep",
+          periodKey: "2026-09",
+          transferNotice: { id: "n-3", status: "not_found" },
+        }),
+      ],
+      notices: [
+        notice(),
+        notice({ id: "n-2", status: "other_amount" }),
+        notice({ id: "n-3", status: "not_found" }),
+      ],
+      withCard: false,
+    });
+    expect(views.map((view) => view.notice.id)).toEqual(["n-3", "n-2", "n-1"]);
+  });
+});
+
+function items(
+  ...rows: Array<[periodKey: string, pending: boolean]>
+): BillingTransferNotice["items"] {
+  return rows.map(([periodKey, pending]) => ({
+    id: `inv-${periodKey}`,
+    folio: null,
+    periodKey,
+    amountCents: 259028,
+    pending,
+  }));
+}
+
+describe("no encontramos la transferencia", () => {
+  const lost = { id: "n-1", status: "not_found" } as const;
+  const message = "No aparece en el banco con esa clave ni con ese monto.";
+  const card = (what: string) =>
+    `Volveremos a cobrar ${what} a tu tarjeta. Si ya transferiste, corrige el aviso: mientras lo revisamos no cobramos a tu tarjeta.`;
+
+  it.each([
+    ["un cargo", items(["2026-10", true]), "este cargo"],
+    ["dos, uno ya cerrado", items(["2026-09", false], ["2026-10", true]), "este cargo"],
+    ["dos pendientes", items(["2026-10", true], ["2026-11", true]), "estos cargos"],
+  ])("la tarjeta se reanuda, con %s", (_label, detail, what) => {
+    const [view] = resolveTransferNoticeViews({
+      invoices: [invoice({ ...OCTOBER, transferNotice: lost })],
+      notices: [
+        notice({
+          status: "not_found",
+          items: detail,
+          responseMessage: message,
+          cardWillResume: true,
+        }),
+      ],
+      withCard: true,
+    });
+    expect(view?.title).toBe("No encontramos tu transferencia");
+    expect(viewTexts(view)).toEqual([message, card(what)]);
+  });
+
+  it.each([
+    ["ninguno tiene otro intento", ["new_card", "authentication", "retry"], true, false],
+    ["uno todavía se intenta", ["new_card", "retry"], false, true],
+    ["uno sigue sin cobrarse", ["new_card", "none"], false, true],
+  ] as const)(
+    "«Volveremos a cobrar» si %s",
+    (_label, states, attemptsExhausted, shown) => {
+      const [view] = resolveTransferNoticeViews({
+        invoices: states.map((state, index) =>
+          invoice({
+            id: `inv-${index}`,
+            transferNotice: lost,
+            collection: {
+              state,
+              attemptedAt: null,
+              nextAttemptAt: null,
+              attemptsExhausted: state === "retry" && attemptsExhausted,
+              card: null,
+              waitingSince: null,
+              delayed: false,
+              authenticationFailed: false,
+              chargesOnCardUpdate: false,
+            },
+          }),
+        ),
+        notices: [
+          notice({
+            status: "not_found",
+            responseMessage: message,
+            cardWillResume: true,
+          }),
+        ],
+        withCard: true,
+      });
+      expect(
+        viewTexts(view).some((text) => text.startsWith("Volveremos a cobrar")),
+      ).toBe(shown);
+    },
+  );
+
+  it("con otro cargo, antes del mensaje dice el mes y el monto", () => {
+    const [view] = resolveTransferNoticeViews({
+      invoices: [invoice(), invoice({ ...OCTOBER, transferNotice: lost })],
+      notices: [
+        notice({
+          status: "not_found",
+          totalCents: 259028,
+          responseMessage: message,
+        }),
+      ],
+      withCard: false,
+    });
+    expect(viewTexts(view)).toEqual(["Octubre 2026, $2,590.28.", message]);
+  });
+});
+
+describe("llegó otro monto", () => {
+  const two = items(["2026-10", true], ["2026-11", true]);
+  const one = items(["2026-10", true]);
+  const TWO = "$5,180.56";
+  const ONE = "$2,590.28";
+  const RETURN_ALL =
+    "escríbenos para devolverte ese dinero y que hagas una sola transferencia por";
+  const LATER =
+    "el saldo baja cuando resolvamos la diferencia y registremos tu pago.";
+  const LATER_SAME = "el saldo baja cuando Boeltech registre tu pago.";
+  const SAME_BALANCE = "tu saldo sigue igual. Escríbenos para resolverlo.";
+
+  it.each([
+    ["de más, dos", two, 550000, false,
+      `Recibimos $5,500.00 y tus cargos suman ${TWO}. No transfieras de nuevo: escríbenos para devolverte la diferencia de $319.44.`,
+      `Recibimos $5,500.00. No transfieras de nuevo: ${LATER}`],
+    ["de menos, dos", two, 500000, false,
+      `Recibimos $5,000.00 y tus cargos suman ${TWO}. No transfieras todavía: ${RETURN_ALL} el total.`,
+      `Recibimos $5,000.00 y no cubre tus cargos. No transfieras todavía: ${SAME_BALANCE}`],
+    ["de más, uno", one, 290000, false,
+      `Recibimos $2,900.00 y tu cargo es de ${ONE}. No transfieras de nuevo: escríbenos para devolverte la diferencia de $309.72.`,
+      `Recibimos $2,900.00. No transfieras de nuevo: ${LATER}`],
+    ["de menos, uno", one, 200000, false,
+      `Recibimos $2,000.00 y tu cargo es de ${ONE}. No transfieras todavía: ${RETURN_ALL} el total.`,
+      `Recibimos $2,000.00 y no cubre tu cargo. No transfieras todavía: ${SAME_BALANCE}`],
+    ["de más, dos y otro cargo", two, 550000, true,
+      `Octubre y noviembre 2026: recibimos $5,500.00 y esos cargos suman ${TWO}. No los pagues de nuevo: escríbenos para devolverte la diferencia de $319.44.`,
+      `Recibimos $5,500.00 por octubre y noviembre 2026. No pagues esos meses de nuevo: ${LATER}`],
+    ["de menos, dos y otro cargo", two, 500000, true,
+      `Octubre y noviembre 2026: recibimos $5,000.00 y esos cargos suman ${TWO}. No los pagues todavía: ${RETURN_ALL} ${TWO}.`,
+      `Recibimos $5,000.00 y no cubre octubre y noviembre 2026. No pagues esos meses todavía: ${SAME_BALANCE}`],
+    ["de más, uno y otro cargo", one, 290000, true,
+      `Octubre 2026: recibimos $2,900.00 y el cargo es de ${ONE}. No lo pagues de nuevo: escríbenos para devolverte la diferencia de $309.72.`,
+      `Recibimos $2,900.00 por octubre 2026. No pagues ese mes de nuevo: ${LATER}`],
+    ["de menos, uno y otro cargo", one, 200000, true,
+      `Octubre 2026: recibimos $2,000.00 y el cargo es de ${ONE}. No lo pagues todavía: ${RETURN_ALL} ${ONE}.`,
+      `Recibimos $2,000.00 y no cubre octubre 2026. No pagues ese mes todavía: ${SAME_BALANCE}`],
+    ["un centavo de más", two, 518057, false,
+      `Recibimos $5,180.57 y tus cargos suman ${TWO}. No transfieras de nuevo: ${LATER_SAME}`,
+      `Recibimos $5,180.57. No transfieras de nuevo: ${LATER_SAME}`],
+    ["un peso de más", two, 518156, false,
+      `Recibimos $5,181.56 y tus cargos suman ${TWO}. No transfieras de nuevo: ${LATER_SAME}`,
+      `Recibimos $5,181.56. No transfieras de nuevo: ${LATER_SAME}`],
+    ["un peso y un centavo de más", two, 518157, false,
+      `Recibimos $5,181.57 y tus cargos suman ${TWO}. No transfieras de nuevo: escríbenos para devolverte la diferencia de $1.01.`,
+      `Recibimos $5,181.57. No transfieras de nuevo: ${LATER}`],
+    ["un peso de más y otro cargo", one, 259128, true,
+      `Octubre 2026: recibimos $2,591.28 y el cargo es de ${ONE}. No lo pagues de nuevo: ${LATER_SAME}`,
+      `Recibimos $2,591.28 por octubre 2026. No pagues ese mes de nuevo: ${LATER_SAME}`],
+  ])("%s", (_label, detail, received, withOther, alert, line) => {
+    const input = {
+      invoices: [
+        ...(withOther ? [invoice({ id: "otro", periodKey: "2026-12" })] : []),
+        ...detail.map((item) =>
+          invoice({
+            id: item.id,
+            periodKey: item.periodKey,
+            transferNotice: { id: "n-1", status: "other_amount" as const },
+          }),
+        ),
+      ],
+      notices: [
+        notice({
+          status: "other_amount",
+          items: detail,
+          totalCents: detail.length * 259028,
+          receivedAmountCents: received,
+          responseMessage: "Mensaje de Boeltech.",
+        }),
+      ],
+    };
+    const [view] = resolveTransferNoticeViews({ ...input, withCard: false });
+    expect(view?.title).toBe("Llegó otro monto");
+    expect(viewTexts(view)).toEqual([alert, "Mensaje de Boeltech."]);
+    const { lines } = resolveTransferReviewLines({
+      ...input,
+      canPayRest: true,
+    });
+    expect(lines.map(textOf)).toEqual([line]);
   });
 });

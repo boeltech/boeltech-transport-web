@@ -53,6 +53,13 @@ export interface BillingNoticeInput {
   usersOverQuota?: boolean;
   /** `total_open_cents > 0` desde GET /billing/arrears — card, no notice. */
   hasOpenArrears?: boolean;
+  /**
+   * Falso mientras no se sabe si hay saldo: «Tu pago está vencido» podría pedir
+   * un pago que ya se avisó. Ausente = ya se sabe.
+   */
+  isArrearsResolved?: boolean;
+  /** No se pudo leer el saldo y hay una transferencia avisada, también si no se encontró. */
+  hasTransferUnderReview?: boolean;
   /** Referencia temporal inyectable (tests y comparación de fin de prueba). */
   now?: number;
 }
@@ -82,7 +89,10 @@ export function resolveBillingNotice(
 
   // D3: saldo open → BillingArrearsCard; no emitir notice `arrears`.
   // Tampoco past_due si ya hay card de saldo (evita doble mensaje de cobro).
-  if (status === "past_due" && !input.hasOpenArrears) return "past_due";
+  if (status === "past_due" && !input.hasOpenArrears) {
+    if (input.isArrearsResolved === false) return null;
+    if (!input.hasTransferUnderReview) return "past_due";
+  }
 
   const isTrialing = status === "trialing";
   const includedStamps = input.includedStamps ?? null;

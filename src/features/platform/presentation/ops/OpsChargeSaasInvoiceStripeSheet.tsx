@@ -130,8 +130,13 @@ export function OpsChargeSaasInvoiceStripeSheet({
         onOpenChange(false);
         return;
       }
-      // Se pausó después de abrir la hoja: la lista debe decirlo.
-      if (isApiError(error) && error.code === "SAAS_CHARGE_PAUSED") refreshChargeViews(invoice.tenantId);
+      // Se pausó, o se avisó una transferencia, después de abrir la hoja: la lista debe decirlo.
+      if (
+        isApiError(error) &&
+        (error.code === "SAAS_CHARGE_PAUSED" || error.code === "SAAS_CHARGE_TRANSFER_IN_REVIEW")
+      ) {
+        refreshChargeViews(invoice.tenantId);
+      }
       toast({
         ...describeSendOnceError(error, copy.error),
         variant: "error",

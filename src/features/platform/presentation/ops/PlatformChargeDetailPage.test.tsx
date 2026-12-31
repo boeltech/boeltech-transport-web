@@ -250,6 +250,45 @@ describe("PlatformChargeDetailPage", () => {
     });
   });
 
+  it.each([
+    [
+      "sin pagar",
+      { charge: { folio: "C-1", status: "open" } },
+      "Complemento de pago: lo hace Julia Campos a mano cuando se pague el cobro. La consola no lo emite.",
+    ],
+    [
+      "pagada",
+      {
+        charge: { folio: "C-1", status: "paid" },
+        external_complement: {
+          id: "ec-1",
+          responsible_name: "Julia Campos",
+          responsible_assumed: false,
+          deadline: "2026-12-05",
+          days_left: 2,
+          current_folio: null,
+        },
+      },
+      "Complemento de pago pendiente: lo hace Julia Campos a mano, a más tardar el 5 dic 2026, con todas las facturas a crédito del mismo RFC que cubrió ese pago. La consola no lo emite. Si ya se hizo, no hagas otro: captura su folio.",
+    ],
+  ])("cerrada por fuera a crédito, %s: dice quién hace el complemento", async (_name, over, text) => {
+    const closed = {
+      status: "invoiced_externally",
+      status_view: "invoiced_externally",
+      uuid: null,
+      external_invoice: {
+        uuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+        reason: "x",
+        closed_at: "2026-11-18T18:00:00.000Z",
+        payment_method: "PPD",
+        responsible_name: "Julia Campos",
+      },
+    };
+    mount({}, { [`${BASE}/saas-invoices/inv-1/cfdis`]: { cfdis: [cfdi({ ...closed, ...over })] } });
+    const panel = within(await screen.findByTestId("ops-charge-documents"));
+    expect(await panel.findByText(text)).toBeInTheDocument();
+  });
+
   it("la historia dice que la factura se liberó", () => {
     const event = {
       type: "cfdi_action",
@@ -838,6 +877,59 @@ describe("PlatformChargeDetailPage", () => {
     expect(row).toHaveTextContent("Complemento de pago · hecho por fuera");
     expect(row).toHaveTextContent(text);
     expect(within(row).getByRole("button", { name: "Ver complemento" })).toBeInTheDocument();
+  });
+
+  describe("la factura de este cobro se cerró por fuera, a crédito", () => {
+    const REP = "E5E5E5E5-5555-4555-8555-000000000005";
+    const CLOSED = cfdi({
+      status: "invoiced_externally",
+      status_view: "invoiced_externally",
+      uuid: null,
+      charge: { folio: "C-1", status: "paid" },
+      external_invoice: {
+        uuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+        reason: "x",
+        closed_at: "2026-11-18T18:00:00.000Z",
+        payment_method: "PPD",
+        responsible_name: "Laura Ortiz",
+        closed_by_name: "Andrea Solís",
+      },
+      external_complement: COMPLEMENT,
+    });
+    const FOLIO = { status: "captured", current_folio: { uuid: "5D0C8E17", issued_on: "2026-12-14" } };
+    const row = async (over: Record<string, unknown>) => {
+      const external_complement = { ...COMPLEMENT, ...over };
+      mount(
+        { status: "paid", external_complement },
+        { [`${BASE}/saas-invoices/inv-1/cfdis`]: { cfdis: [{ ...CLOSED, external_complement }] } },
+      );
+      const item = await screen.findByTestId("ops-charge-external-complement");
+      await screen.findByText(/3F2504E0/);
+      return item;
+    };
+
+    it("pendiente: con qué facturas va, una sola vez y junto a su botón", async () => {
+      const item = await row({});
+      const text = /Complemento de pago pendiente: lo hace Laura Ortiz a mano, a más tardar el 5 ene 2027, con todas las facturas a crédito/;
+      expect(item).not.toHaveTextContent("Pendiente: Laura Ortiz");
+      expect(within(item).getByText(text)).toBeInTheDocument();
+      expect(screen.getAllByText(text)).toHaveLength(1);
+    });
+
+    it("se quitó el folio y el de la consola sigue vigente: no dice quién lo hace", async () => {
+      const item = await row({ coexists_with: { uuid: REP, status: "stamped" } });
+      expect(item).toHaveTextContent(`ya están en el de la consola, ${REP}.`);
+      expect(item).not.toHaveTextContent("Laura Ortiz");
+    });
+
+    it.each([
+      ["stamped", `El de la consola, ${REP}, cubre las demás facturas de ese pago. No canceles ninguno.`],
+      ["cancelled", `El de la consola, ${REP}, ya está cancelado y cubría las demás facturas de ese pago. Consulta a tu contador.`],
+    ])("con folio y el de la consola %s", async (status, text) => {
+      const item = await row({ ...FOLIO, coexists_with: { uuid: REP, status } });
+      expect(item).toHaveTextContent("Folio capturado · 5D0C8E17");
+      expect(within(item).getByText(text)).toBeInTheDocument();
+    });
   });
 
   it("con complemento a mano no se corrige, anula ni devuelve, y se dice por qué", async () => {

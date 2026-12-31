@@ -109,6 +109,9 @@ export function describeCorrectionError(
     return null;
   }
   const notice = describeSendOnceError(error, "No se pudo corregir el cobro");
+  if (isApiError(error) && error.code === "SAAS_CFDI_SUBSTITUTE_ORIGINAL_CANCELLED") {
+    return { ...notice, description: platformCopy.ar.void.heldSubstitute };
+  }
   // El API dice en qué línea está el problema, contando desde 0.
   const line =
     isApiError(error) && error.code === "SAAS_VOID_REPLACEMENT_INVALID"

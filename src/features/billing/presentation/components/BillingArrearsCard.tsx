@@ -26,6 +26,7 @@ import { cn } from "@shared/lib/utils/cn";
 import { formatDate } from "@shared/utils/dateUtils";
 import type {
   BillingArrears,
+  BillingArrearsInvoice,
   BillingTransferNotice,
 } from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
@@ -40,7 +41,11 @@ import {
   type ChargeNoticeOverlay,
   type ChargeRowView,
 } from "../utils/chargeNotice";
-import { resolveTransferReviewLines } from "../utils/transferNotice";
+import {
+  resolveTransferReviewLines,
+  transferNoticeAlertId,
+} from "../utils/transferNotice";
+import { PayNotFoundChargeDialog } from "./PayNotFoundChargeDialog";
 import { SaasCfdiDocumentDownloads } from "./SaasCfdiDocumentDownloads";
 
 interface BillingArrearsCardProps {
@@ -74,6 +79,30 @@ const HEAD_CLASS =
   "h-9 whitespace-nowrap bg-muted px-2 text-xs first:pl-2";
 const CELL_CLASS = "px-2 py-2.5 text-[13px] align-top first:pl-2";
 const RAIL_CLASS = "shadow-[inset_3px_0_0_var(--warning)]";
+
+/** Al aviso si está en pantalla; si no, a «Cómo pagas». */
+function focusHowYouPay(noticeId?: string) {
+  const target =
+    (noticeId && document.getElementById(transferNoticeAlertId(noticeId))) ||
+    document.getElementById(billingCopy.paymentMethods.howYouPayAnchor);
+  target?.focus();
+  target?.scrollIntoView({ block: "nearest" });
+}
+
+function HowYouPayLink({ children }: { children: string }) {
+  return (
+    <a
+      className="font-medium underline underline-offset-4"
+      href={`#${billingCopy.paymentMethods.howYouPayAnchor}`}
+      onClick={(event) => {
+        event.preventDefault();
+        focusHowYouPay();
+      }}
+    >
+      {children}
+    </a>
+  );
+}
 
 function RowAction({
   row,
@@ -314,6 +343,11 @@ export function BillingArrearsCard({
   const { ref: layoutRef, narrow } = useBillingPlanNarrow();
   const [localPayingId, setLocalPayingId] = useState<string | null>(null);
   const localNoticeRef = useRef<HTMLDivElement>(null);
+  const [toConfirm, setToConfirm] = useState<{
+    invoice: BillingArrearsInvoice;
+    label: string;
+  } | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const activePayingId = payingInvoiceId ?? localPayingId;
   const resolved = resolveChargeNotice({
     arrears: data,
@@ -342,6 +376,28 @@ export function BillingArrearsCard({
       setLocalPayingId(null);
     }
   };
+
+  const pay = (
+    invoice: BillingArrearsInvoice,
+    row: ChargeRowView,
+    handler?: (id: string) => void | Promise<void>,
+  ) => {
+    if (row.confirmBeforePay) {
+      setToConfirm({
+        invoice,
+        label: row.actionLabel ?? billingCopy.arrears.payNow,
+      });
+      setConfirmOpen(true);
+      return;
+    }
+    void run(invoice.id, handler);
+  };
+  /** Si el cargo cambió mientras se preguntaba, ya no se ofrece cobrarlo. */
+  const rowToConfirm = resolved.rows.find(
+    (row) => row.invoiceId === toConfirm?.invoice.id && row.confirmBeforePay,
+  );
+
+  if (confirmOpen && !rowToConfirm) setConfirmOpen(false);
 
   const graceText =
     !canOperate || resolved.grace === "none"
@@ -494,11 +550,9 @@ export function BillingArrearsCard({
                               <RowAction
                                 row={row}
                                 disabled={busy}
-                                onPay={() =>
-                                  void run(invoice.id, onPayInvoice)
-                                }
+                                onPay={() => pay(invoice, row, onPayInvoice)}
                                 onConfirm={() =>
-                                  void run(invoice.id, onConfirmInvoice)
+                                  pay(invoice, row, onConfirmInvoice)
                                 }
                                 onChangeCard={onChangeCard}
                               />
@@ -565,10 +619,8 @@ export function BillingArrearsCard({
                           row={row}
                           disabled={busy}
                           stacked
-                          onPay={() => void run(invoice.id, onPayInvoice)}
-                          onConfirm={() =>
-                            void run(invoice.id, onConfirmInvoice)
-                          }
+                          onPay={() => pay(invoice, row, onPayInvoice)}
+                          onConfirm={() => pay(invoice, row, onConfirmInvoice)}
                           onChangeCard={onChangeCard}
                         />
                       ) : null}
@@ -593,7 +645,14 @@ export function BillingArrearsCard({
                       <span className="font-mono">{line.amount}</span>
                     ) : null}
                     {line.between}
-                    <strong className="font-semibold">{line.strong}</strong>
+                    <strong className="font-semibold">
+                      {line.strong}
+                      {line.strongLink ? (
+                        <>
+                          <HowYouPayLink>{line.strongLink}</HowYouPayLink>.
+                        </>
+                      ) : null}
+                    </strong>
                     {line.after}
                     {line.contact ? (
                       <>
@@ -611,30 +670,21 @@ export function BillingArrearsCard({
               </div>
             ) : null}
 
-            {resolved.transferFooter && transferDetailsReady && !review.payRest ? (
+            {resolved.transferFooter &&
+            transferDetailsReady &&
+            !review.payRest &&
+            !review.checkFirst ? (
               <p className="text-sm">
                 {copy.transferWithDataBefore}
-                <a
-                  className="font-medium underline underline-offset-4"
-                  href={`#${billingCopy.paymentMethods.howYouPayAnchor}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    const target = document.getElementById(
-                      billingCopy.paymentMethods.howYouPayAnchor,
-                    );
-                    target?.focus();
-                    target?.scrollIntoView({ block: "nearest" });
-                  }}
-                >
-                  {copy.transferWithDataLink}
-                </a>
+                <HowYouPayLink>{copy.transferWithDataLink}</HowYouPayLink>
                 {copy.transferWithDataAfter}
               </p>
             ) : null}
 
             {resolved.transferFooter &&
             transferDetailsSettled &&
-            !transferDetailsReady ? (
+            !transferDetailsReady &&
+            !review.checkFirst ? (
               <p className="text-sm">
                 {copy.transferHint}{" "}
                 <a
@@ -659,6 +709,23 @@ export function BillingArrearsCard({
           </>
         )}
       </CardContent>
+      {toConfirm ? (
+        <PayNotFoundChargeDialog
+          open={confirmOpen && Boolean(rowToConfirm)}
+          invoice={toConfirm.invoice}
+          confirmLabel={toConfirm.label}
+          onClose={() => setConfirmOpen(false)}
+          onPay={() =>
+            void run(
+              toConfirm.invoice.id,
+              rowToConfirm?.action === "confirm"
+                ? onConfirmInvoice
+                : onPayInvoice,
+            )
+          }
+          onReview={() => focusHowYouPay(toConfirm.invoice.transferNotice?.id)}
+        />
+      ) : null}
     </Card>
   );
 }

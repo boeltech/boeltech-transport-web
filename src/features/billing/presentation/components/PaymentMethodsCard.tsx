@@ -67,6 +67,12 @@ interface PaymentMethodsCardProps {
   manageOpen?: boolean;
   onManageOpenChange?: (open: boolean) => void;
   onCardSaved?: () => void | Promise<void>;
+  /** Aviso sobre la lista de tarjetas, también con el formulario abierto. */
+  manageWarning?: string | null;
+  /** Hay un cargo no encontrado: no se invita a transferir. */
+  hasNotFoundCharge?: boolean;
+  /** Con avisos, «Ver datos para transferir» va en su propio renglón. */
+  transferToggleOwnRow?: boolean;
   /** S5 se muestra aunque falte la llave pública. */
   allowWithoutStripe?: boolean;
   /** Renglones bancarios. Null si no hay datos completos. */
@@ -81,8 +87,13 @@ interface PaymentMethodsCardProps {
   showTransferContact?: boolean;
   /** Texto antes del enlace de contacto. */
   transferContactPrompt?: string | null;
-  /** Transferencias en revisión. Van tras la tarjeta y antes de los datos para pagar. */
-  transferNotices?: ReactNode;
+  /**
+   * Transferencias avisadas. Van tras la tarjeta y antes de los datos para
+   * pagar; reciben «Cambiar tarjeta» para ponerlo junto a sus acciones.
+   */
+  renderTransferNotices?: ((cardAction: ReactNode) => ReactNode) | null;
+  /** «Ya transferí». Al final, también con los datos cerrados o sin ellos. */
+  reportTransfer?: ReactNode;
 }
 
 function formatCardLabel(pm: BillingPaymentMethod): string {
@@ -272,6 +283,9 @@ export function PaymentMethodsCard({
   manageOpen: manageOpenProp,
   onManageOpenChange,
   onCardSaved,
+  manageWarning = null,
+  hasNotFoundCharge = false,
+  transferToggleOwnRow = false,
   allowWithoutStripe = false,
   transferDetails = null,
   transferCollapsed = false,
@@ -280,7 +294,8 @@ export function PaymentMethodsCard({
   hideTransfer = false,
   showTransferContact = false,
   transferContactPrompt = null,
-  transferNotices = null,
+  renderTransferNotices = null,
+  reportTransfer = null,
 }: PaymentMethodsCardProps) {
   const copy = billingCopy.paymentMethods;
   const { hasPermission } = usePermissions();
@@ -413,12 +428,24 @@ export function PaymentMethodsCard({
     !hideTransfer && Boolean(transferDetails) && transferCollapsed;
   const showBody =
     showCardSection ||
-    Boolean(transferNotices) ||
+    Boolean(renderTransferNotices) ||
+    Boolean(reportTransfer) ||
     showManage ||
     showReadOnly ||
     transferVisible ||
     showTransferToggle ||
     showTransferContact;
+  const manageAction = showManage ? (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="min-h-11 sm:min-h-8"
+      onClick={() => setManageOpen(true)}
+    >
+      {copy.manageCards}
+    </Button>
+  ) : null;
   const expiredNote = Boolean(cardNote?.startsWith("Venció"));
   const expiry = surfaceCard ? formatExpiry(surfaceCard) : null;
   const expiryLine =
@@ -464,7 +491,9 @@ export function PaymentMethodsCard({
           <CardContent className="space-y-4">
           {hideCard ? null : gatewayUnavailable ? (
             <AlertWithIcon variant="destructive">
-              {copy.gatewayUnavailable}
+              {hasNotFoundCharge
+                ? copy.gatewayUnavailableNotFound
+                : copy.gatewayUnavailable}
             </AlertWithIcon>
           ) : methodsQuery.isLoading ? (
             <p className="text-sm text-muted-foreground">{copy.loading}</p>
@@ -503,19 +532,9 @@ export function PaymentMethodsCard({
             </>
           ) : null}
 
-          {transferNotices}
-
-          {showManage ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="min-h-11 sm:min-h-8"
-              onClick={() => setManageOpen(true)}
-            >
-              {copy.manageCards}
-            </Button>
-          ) : null}
+          {renderTransferNotices
+            ? renderTransferNotices(manageAction)
+            : manageAction}
 
           {showReadOnly ? (
             <p className="text-xs text-muted-foreground">{copy.readOnlyHint}</p>
@@ -524,7 +543,11 @@ export function PaymentMethodsCard({
           {showTransferToggle ? (
             <button
               type="button"
-              className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-foreground sm:min-h-8"
+              className={
+                transferToggleOwnRow
+                  ? "flex min-h-11 w-fit items-center gap-1 text-[13px] font-medium text-foreground sm:min-h-8"
+                  : "inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-foreground sm:min-h-8"
+              }
               aria-expanded={transferOpen}
               onClick={() => onTransferOpenChange?.(!transferOpen)}
             >
@@ -537,6 +560,8 @@ export function PaymentMethodsCard({
           ) : null}
 
           {transferVisible ? transferDetails : null}
+
+          {reportTransfer}
 
           {showTransferContact ? (
             <p className="text-[13px] leading-5 text-muted-foreground">
@@ -571,6 +596,15 @@ export function PaymentMethodsCard({
           </SheetHeader>
 
           <div className="mt-6 space-y-4">
+            {manageWarning && showMutations ? (
+              <AlertWithIcon
+                variant="warning"
+                role="note"
+                className="[&>svg]:mt-0.5 [&>svg]:self-start"
+              >
+                {manageWarning}
+              </AlertWithIcon>
+            ) : null}
             {methodsQuery.isLoading ? (
               <p className="text-sm text-muted-foreground">{copy.loading}</p>
             ) : listError ? (

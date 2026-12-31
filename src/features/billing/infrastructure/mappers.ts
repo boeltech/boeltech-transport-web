@@ -34,6 +34,7 @@ import type {
   BillingSaasReversalKind,
   BillingSaasReversalStatus,
   BillingBankTransfer,
+  BillingTransferNotice,
   BillingTransferNoticeRef,
   BillingTransferNotices,
   BillingTransferNoticeStatus,
@@ -517,13 +518,24 @@ function mapBillingTransferNoticeRef(
 
 export interface ApiBillingTransferNotice {
   id: string;
+  version: number;
   status: string;
   total_cents: number;
+  items: Array<{
+    id: string;
+    folio: string | null;
+    period_key: string;
+    amount_cents: number;
+    pending: boolean;
+  }>;
   paid_on: string;
   tracking_key: string | null;
   file: { name: string; size: number } | null;
   reported_by_name: string;
   reported_at: string;
+  response_message: string | null;
+  received_amount_cents: number | null;
+  card_will_resume: boolean;
 }
 
 export interface ApiBillingTransferNotices {
@@ -531,25 +543,41 @@ export interface ApiBillingTransferNotices {
   notices: ApiBillingTransferNotice[];
 }
 
+/** Nulo si el estado no se muestra aquí, como el de un aviso retirado. */
+export const mapBillingTransferNotice = (
+  raw: ApiBillingTransferNotice,
+): BillingTransferNotice | null =>
+  isTransferNoticeStatus(raw.status)
+    ? {
+        id: raw.id,
+        version: raw.version,
+        status: raw.status,
+        totalCents: raw.total_cents,
+        items: (raw.items ?? []).map((item) => ({
+          id: item.id,
+          folio: item.folio,
+          periodKey: item.period_key,
+          amountCents: item.amount_cents,
+          pending: item.pending,
+        })),
+        paidOn: raw.paid_on,
+        trackingKey: raw.tracking_key,
+        fileName: raw.file?.name ?? null,
+        fileSize: raw.file?.size ?? null,
+        reportedByName: raw.reported_by_name,
+        reportedAt: raw.reported_at,
+        responseMessage: raw.response_message ?? null,
+        receivedAmountCents: raw.received_amount_cents ?? null,
+        cardWillResume: Boolean(raw.card_will_resume),
+      }
+    : null;
+
 export const mapBillingTransferNotices = (
   raw: ApiBillingTransferNotices,
 ): BillingTransferNotices => ({
   enabled: Boolean(raw.enabled),
-  notices: (raw.notices ?? []).flatMap((notice) =>
-    isTransferNoticeStatus(notice.status)
-      ? [
-          {
-            id: notice.id,
-            status: notice.status,
-            totalCents: notice.total_cents,
-            paidOn: notice.paid_on,
-            trackingKey: notice.tracking_key,
-            fileName: notice.file?.name ?? null,
-            reportedByName: notice.reported_by_name,
-            reportedAt: notice.reported_at,
-          },
-        ]
-      : [],
+  notices: (raw.notices ?? []).flatMap(
+    (notice) => mapBillingTransferNotice(notice) ?? [],
   ),
 });
 

@@ -11,7 +11,11 @@ import type {
 } from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
 import { formatBillingPeriodKeyLong } from "./billingFormatters";
-import { isChargeUnderReview, payableInvoices } from "./transferNotice";
+import {
+  isChargeNotFound,
+  isChargeUnderReview,
+  payableInvoices,
+} from "./transferNotice";
 
 export type ChargeNoticeKind =
   | "none"
@@ -74,6 +78,8 @@ export interface ChargeRowView {
   omitDueStatus: boolean;
   /** Transferencia avisada o depósito en revisión: sin botón ni días de atraso. */
   underReview: boolean;
+  /** Aviso no encontrado: antes de cobrar a la tarjeta se confirma. */
+  confirmBeforePay: boolean;
   actionLabel: string | null;
 }
 
@@ -206,6 +212,33 @@ function pickPrimaryInvoice(
   return best;
 }
 
+/** Con un aviso no encontrado no se invita a pagar: primero se corrige. */
+function notFoundBody(
+  kind: ChargeNoticeKind,
+  input: { canUpdate: boolean; next: string; card: string; expired: boolean },
+): string | null {
+  const copy = billingCopy.arrears.notice.notFound;
+  if (kind === "s1") return copy.s1Body(input.next);
+  if (isWaitKind(kind)) return null;
+  if (!input.canUpdate) return copy.bodyRead;
+  switch (kind) {
+    case "s1b":
+      return copy.s1bBody;
+    case "s2":
+      return input.expired
+        ? copy.s2ExpiredBody(input.card)
+        : copy.s2Body(input.card);
+    case "s3":
+      return copy.s3Body;
+    case "abandon":
+      return copy.abandonBody;
+    case "auth_failed":
+      return copy.authFailedBody;
+    default:
+      return null;
+  }
+}
+
 function bannerCopy(
   kind: ChargeNoticeKind,
   invoice: BillingArrearsInvoice,
@@ -271,6 +304,11 @@ function bannerCopy(
       break;
     default:
       return null;
+  }
+
+  if (isChargeNotFound(invoice)) {
+    body = notFoundBody(kind, { canUpdate, next, card, expired }) ?? body;
+    if (kind === "s2" && canUpdate) title = copy.s1Title;
   }
 
   if (multi) {
@@ -437,10 +475,16 @@ export function resolveChargeNotice(
       cardActionsOn,
     );
     const primaryRow = primary?.id === invoice.id;
+    const notFound = isChargeNotFound(invoice);
     return {
       invoiceId: invoice.id,
       action,
-      primary: Boolean(primaryRow && action !== "none" && action !== "confirming"),
+      primary: Boolean(
+        primaryRow &&
+          !notFound &&
+          action !== "none" &&
+          action !== "confirming",
+      ),
       showRail:
         primaryRow &&
         (isActionKind(kind) || kind === "bank") &&
@@ -449,19 +493,38 @@ export function resolveChargeNotice(
         kind !== "s5b",
       omitDueStatus: isWaitKind(kind) || kind === "review",
       underReview: kind === "review",
+      confirmBeforePay:
+        notFound && (action === "pay" || action === "confirm"),
       actionLabel: actionLabel(action),
     };
   });
 
   let grace: ChargeGraceMode = "full";
   if (primaryKind === "bank") grace = "none";
-  else if (waitVisible || allUnderReview) grace = "short";
+  /** Sin un cargo por avisar, no se pide regularizar lo que quizá ya se pagó. */
+  else if (
+    waitVisible ||
+    allUnderReview ||
+    (payable.length > 0 && payable.every(isChargeNotFound))
+  ) {
+    grace = "short";
+  }
+
+  const howYouPay = howYouPayFor(
+    primaryKind,
+    cardRail,
+    primary,
+    input.currentCard,
+  );
 
   return {
     banner,
     rows,
     grace,
-    howYouPay: howYouPayFor(primaryKind, cardRail, primary, input.currentCard),
+    /** Con un cargo no encontrado, lo que cobra la tarjeta se dice en su hoja. */
+    howYouPay: payable.some(isChargeNotFound)
+      ? { ...howYouPay, saveHint: null }
+      : howYouPay,
     transferFooter: outOfCardRail && !waitVisible && !allUnderReview,
     primaryInvoiceId: primary?.id ?? null,
   };

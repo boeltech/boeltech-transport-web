@@ -204,15 +204,59 @@ export interface BillingTransferNoticeRef {
   status: BillingTransferNoticeStatus;
 }
 
+export interface BillingTransferNoticeItem {
+  /** Id del cargo, el mismo de GET /billing/arrears. */
+  id: string;
+  folio: string | null;
+  periodKey: string;
+  amountCents: number;
+  /** Falso = ya se pagó o se anuló. */
+  pending: boolean;
+}
+
 /** Aviso de transferencia (GET /billing/transfer-notices). */
 export interface BillingTransferNotice extends BillingTransferNoticeRef {
+  /** Se manda al corregir y al retirar, para no pisar un cambio ajeno. */
+  version: number;
   totalCents: number;
+  /** Cargos del aviso, también los que ya se pagaron o se anularon. */
+  items: BillingTransferNoticeItem[];
   /** AAAA-MM-DD */
   paidOn: string;
   trackingKey: string | null;
   fileName: string | null;
+  fileSize: number | null;
   reportedByName: string;
   reportedAt: string;
+  /** Respuesta de Boeltech. Solo en «no encontrado» y «otro monto». */
+  responseMessage: string | null;
+  /** Solo en «otro monto». */
+  receivedAmountCents: number | null;
+  /** Al salir de revisión, la tarjeta vuelve a cobrar algún cargo del aviso. */
+  cardWillResume: boolean;
+}
+
+export type TransferReceiptAction = "keep" | "replace" | "remove";
+
+export interface TransferNoticeInput {
+  invoiceIds: string[];
+  /** AAAA-MM-DD */
+  paidOn: string;
+  trackingKey: string | null;
+  receipt: File | null;
+  /** La misma en cada reintento del mismo contenido. */
+  idempotencyKey: string;
+}
+
+export interface TransferNoticeCorrectionInput extends TransferNoticeInput {
+  noticeId: string;
+  expectedVersion: number;
+  receiptAction: TransferReceiptAction;
+}
+
+export interface TransferNoticeWithdrawInput {
+  noticeId: string;
+  expectedVersion: number;
 }
 
 export interface BillingTransferNotices {

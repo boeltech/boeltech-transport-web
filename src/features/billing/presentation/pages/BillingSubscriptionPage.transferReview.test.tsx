@@ -306,6 +306,12 @@ const NOTICE: BillingTransferNotice = {
   paidOn: "2026-12-09",
   trackingKey: "2026120940014BMOV000041234567",
   fileName: "comprobante.pdf",
+  version: 1,
+  items: [],
+  fileSize: 188416,
+  responseMessage: null,
+  receivedAmountCents: null,
+  cardWillResume: false,
   reportedByName: "Rosa Alcántara",
   reportedAt: "2026-12-10T16:00:00.000Z",
 };
@@ -407,7 +413,10 @@ describe("BillingSubscriptionPage · transferencia en revisión", () => {
     expect(screen.queryByText("[BANCO]")).not.toBeInTheDocument();
     expect(screen.getAllByText(/\$5,180\.56/).length).toBeGreaterThan(1);
     expect(
-      screen.queryByRole("button", { name: "Corregir aviso" }),
+      screen.getByRole("button", { name: "Corregir aviso" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ya transferí" }),
     ).not.toBeInTheDocument();
   });
 
@@ -515,7 +524,8 @@ describe("BillingSubscriptionPage · transferencia en revisión", () => {
     },
   );
 
-  it("not_found: vuelve el botón y los datos incluyen el cargo", async () => {
+  it("not_found: vuelve el botón y los datos, cerrados, incluyen el cargo", async () => {
+    const user = userEvent.setup();
     const lost = {
       ...NOV,
       transferNotice: { id: "n-1", status: "not_found" as const },
@@ -531,7 +541,12 @@ describe("BillingSubscriptionPage · transferencia en revisión", () => {
 
     mockGetArrears.mockResolvedValue(arrearsOf([lost], NO_CARD));
     renderPage();
-    expect(await screen.findByText("TLXC26110012")).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", {
+        name: billingCopy.paymentMethods.viewTransferData,
+      }),
+    );
+    expect(screen.getByText("TLXC26110012")).toBeInTheDocument();
     expect(screen.queryByText("En revisión")).not.toBeInTheDocument();
   });
 

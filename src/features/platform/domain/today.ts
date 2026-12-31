@@ -69,7 +69,10 @@ export interface PlatformTodayItemFacts {
   lastErrorKind?: string | null;
   lastErrorCode?: string | null;
   /** Cola `external_complement`: complemento que alguien hace a mano. */
-  externalComplement?: ExternalComplementBrief;
+  externalComplement?: ExternalComplementBrief & {
+    /** El sistema ya tiene uno vigente de ese pago: solo falta el folio del hecho a mano. */
+    coexistsActive?: boolean;
+  };
   /** Algún cobro del renglón tiene la tarjeta en pausa por un depósito rechazado. */
   cardPaused?: boolean;
 }

@@ -60,10 +60,28 @@ export interface ExternalComplementBrief {
   daysLeft: number | null;
 }
 
+/** Complemento que emitió el sistema para ese pago y se conserva junto con el hecho a mano. */
+export interface CoexistingComplement {
+  uuid: string;
+  /** El guardado; el SAT se consulta al abrir la captura. */
+  status: string;
+  /** Monto y cobros, solo de ese pago. */
+  amountCents: number;
+  coveredFolios: string[];
+  coveredInvoices: { chargeFolio: string | null; uuid: string | null; paidCents: number | null }[];
+  /** Lo pagado de todas las facturas a crédito: los dos deben sumarlo. */
+  creditPaidCents: number;
+}
+
 /** El que cubre el pago de un cobro. */
 export interface ChargeExternalComplement extends ExternalComplementBrief {
   currentFolio: { uuid: string; issuedOn: string | null } | null;
+  /** null = un solo complemento. */
+  coexistsWith: CoexistingComplement | null;
 }
+
+/** Cómo está en el SAT el del sistema. */
+export type CoexistingSatStatus = "valid" | "cancelled" | "in_process" | "unconfirmed";
 
 /** El que quedó al registrar un pago. */
 export interface RegisteredExternalComplement extends ExternalComplementBrief {
@@ -95,7 +113,13 @@ export interface ExternalComplementDetail extends ExternalComplementBrief, Exter
     reference: string | null;
   };
   currentFolio: ExternalComplementFolio | null;
-  /** Folio que el nuevo debe sustituir (relación 04). */
+  /** null = un solo complemento. */
+  coexistsWith: CoexistingComplement | null;
+  /** El último que se quitó. null = ninguno. */
+  removedFolio: { uuid: string; cause: ExternalFolioVoidCause } | null;
+  /** Los del sistema ya cancelados que incluían estas facturas, mientras no haya otro vigente. */
+  cancelledComplementUuids: string[];
+  /** Folio que el nuevo debe sustituir (relación 04). Puede ser de uno anterior al último quitado. */
   replacesUuid: string | null;
   /** Primer día válido para la fecha de emisión. null = la API no lo manda. */
   issuedOnMin: string | null;
@@ -108,6 +132,8 @@ export interface CaptureExternalFolioPayload {
   issuedOn: string;
   issuedByName: string;
   filesLocation: string;
+  /** Lo que dice el complemento. Solo si el del sistema sigue vigente. */
+  amountCents?: number;
 }
 
 export interface VoidExternalFolioPayload {
