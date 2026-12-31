@@ -27,11 +27,14 @@ export function useGeofences(options?: { enabled?: boolean }) {
   });
 }
 
-/** La flota trae el lugar de cada unidad: cambia junto con las geocercas. */
+/** La flota y las visitas traen el lugar de cada unidad: cambian junto con las geocercas. */
 function invalidatePlaces(client: QueryClient): void {
   refreshList(client);
   void client.invalidateQueries({
     queryKey: monitoringQueryKeys.fleetPositions(),
+  });
+  void client.invalidateQueries({
+    queryKey: monitoringQueryKeys.geofenceVisits(),
   });
 }
 

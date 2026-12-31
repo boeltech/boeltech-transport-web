@@ -38,7 +38,7 @@ vi.mock("../components/FleetMapView", () => ({
   ),
 }));
 
-const START = new Date(2027, 0, 12, 14, 20).getTime();
+const START = new Date("2027-01-12T14:20:00-06:00").getTime();
 const MINUTE = 60_000;
 const NOTICE = "El rastreo no responde";
 let hidden = false;
@@ -235,7 +235,7 @@ describe("FleetMapPage — dato que deja de ser actual", () => {
   });
 
   it("si la caída cruza la medianoche: «desde el» en franja y aviso", async () => {
-    vi.setSystemTime(new Date(2027, 0, 10, 23, 50));
+    vi.setSystemTime(new Date("2027-01-10T23:50:00-06:00"));
     await openPage();
     await setOnline(false);
     await wait(20 * MINUTE);

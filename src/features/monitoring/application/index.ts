@@ -5,6 +5,10 @@ export {
   useGeofences,
   useUpdateGeofence,
 } from "./hooks/useGeofences";
+export {
+  useGeofenceVisitFilters,
+  useGeofenceVisits,
+} from "./hooks/useGeofenceVisits";
 export { useFleetUnreadAlerts } from "./hooks/useFleetUnreadAlerts";
 export { useFleetHistory } from "./hooks/useFleetHistory";
 export { useReverseGeocode } from "./hooks/useReverseGeocode";

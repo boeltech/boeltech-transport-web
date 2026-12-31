@@ -126,7 +126,12 @@ export function DeleteGeofenceDialog({
           <div className="space-y-2 text-left text-sm">
             <Inside presence={presence} nowMs={nowMs} />
           </div>
-          <AlertDialogDescription>{copy.consequence}</AlertDialogDescription>
+          <AlertDialogDescription asChild>
+            <div className="space-y-2">
+              <p>{copy.consequence}</p>
+              <p className="text-foreground">{copy.visitsKept}</p>
+            </div>
+          </AlertDialogDescription>
         </AlertDialogHeader>
         {hasFailed ? (
           <p role="alert" className="text-sm text-destructive">

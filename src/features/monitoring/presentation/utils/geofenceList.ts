@@ -1,9 +1,11 @@
 import type { Geofence } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import { CENTRAL_TIME_ZONE } from "./formatClockTime";
 
 const copy = monitoringCopy.geofences;
 const METERS = new Intl.NumberFormat("es-MX");
 const DATE = new Intl.DateTimeFormat("es-MX", {
+  timeZone: CENTRAL_TIME_ZONE,
   day: "numeric",
   month: "short",
   year: "numeric",

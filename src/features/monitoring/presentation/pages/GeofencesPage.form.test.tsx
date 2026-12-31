@@ -707,6 +707,9 @@ describe("GeofencesPage: crear, editar y eliminar", () => {
         "1 más tiene aquí su última posición conocida, de hace 3 h.",
       );
       expect(dialog).not.toHaveTextContent("3 unidades");
+      expect(dialog).toHaveTextContent(
+        "Las entradas y salidas ya registradas se conservan.",
+      );
       expect(
         within(dialog).getByRole("button", { name: "Cancelar" }),
       ).toHaveFocus();

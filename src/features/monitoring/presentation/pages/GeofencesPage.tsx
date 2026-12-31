@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Outlet, useMatch, useNavigate, useParams } from "react-router-dom";
+import { Link, Outlet, useMatch, useNavigate, useParams } from "react-router-dom";
 import { config } from "@shared/config";
 import { useMediaQuery } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
@@ -11,6 +11,7 @@ import {
   geofenceEditPath,
   geofencePath,
   GEOFENCES_PATH,
+  geofenceVisitsPath,
   type FleetVehiclePosition,
   type Geofence,
 } from "../../domain";
@@ -25,6 +26,7 @@ import { GeofenceDetail, type GeofenceHereNow } from "../components/GeofenceDeta
 import { GeofenceForm } from "../components/GeofenceForm";
 import { GeofenceFormNotice } from "../components/GeofenceFormNotice";
 import { GeofenceMapView } from "../components/GeofenceMapView";
+import { GeofenceRecentVisits } from "../components/GeofenceRecentVisits";
 import { GeofencePanel, type GeofencePanelProps } from "../components/GeofencePanel";
 import { LongStopOffer } from "../components/LongStopOffer";
 import { monitoringCopy } from "../copy/monitoringCopy";
@@ -284,6 +286,9 @@ export function GeofencesPage() {
         nowMs={nowMs}
         compact={isMobile && sheetSize === "half"}
         onClose={closeDetail}
+        recentVisits={
+          <GeofenceRecentVisits geofence={selected} nowMs={nowMs} />
+        }
         menu={
           canManage ? (
             <GeofenceActionsMenu
@@ -415,6 +420,17 @@ export function GeofencesPage() {
             {panelOpen ? fleetCopy.collapsePanel : fleetCopy.expandPanel}
           </Button>
         ) : null}
+        {isFormOpen ? null : (
+          <Button
+            asChild
+            variant="outline"
+            className="shrink-0 max-md:h-11 max-md:px-3"
+          >
+            <Link to={geofenceVisitsPath()} data-testid="geofences-view-visits">
+              {monitoringCopy.visits.title}
+            </Link>
+          </Button>
+        )}
         {canManage && !isFormOpen ? (
           <Button
             type="button"

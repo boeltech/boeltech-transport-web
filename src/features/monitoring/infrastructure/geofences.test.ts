@@ -108,6 +108,7 @@ describe("lugar de cada unidad en la flota", () => {
       type: "client",
       moreCount: 1,
       basis: "current",
+      since: null,
     });
     expect(mapped.geofenceIds).toEqual([]);
   });

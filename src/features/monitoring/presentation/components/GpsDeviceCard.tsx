@@ -31,6 +31,7 @@ import {
 import {
   FLEET_MAP_PATH,
   fleetHistoryPath,
+  geofenceVisitsPath,
   type GpsDeviceLastPosition,
   type GpsPositionStatusType,
 } from "../../domain";
@@ -38,7 +39,7 @@ import { GPS_STATUS_COLOR } from "../config/gpsStatusStyles";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import { addressDisplay } from "../utils/addressDisplay";
 import { formatAbsoluteTime } from "../utils/formatAbsoluteTime";
-import { formatClockTime } from "../utils/formatClockTime";
+import { CENTRAL_TIME_ZONE, formatClockTime } from "../utils/formatClockTime";
 import { formatCardinalHeading } from "../utils/cardinalHeading";
 import { isModuleNotEntitledError } from "../utils/isModuleNotEntitledError";
 import { movementLabel } from "../utils/movementLabel";
@@ -56,6 +57,7 @@ export interface GpsDeviceCardProps {
 function formatLinkedAt(iso: string): string {
   try {
     return new Intl.DateTimeFormat("es-MX", {
+      timeZone: CENTRAL_TIME_ZONE,
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -383,7 +385,7 @@ function LinkedBody({
             hasFix ? (
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm">
-                  {formatAbsoluteTime(lastPosition.recordedAt)}
+                  {formatAbsoluteTime(lastPosition.recordedAt, CENTRAL_TIME_ZONE)}
                 </span>
                 <RelativeTime
                   iso={lastPosition.recordedAt}
@@ -500,6 +502,15 @@ function LinkedBody({
           <Link to={FLEET_MAP_PATH} className="inline-flex items-center gap-1">
             {copy.viewOnMap}
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link
+            to={geofenceVisitsPath({ vehicleId })}
+            className="inline-flex items-center"
+            data-testid="gps-view-visits"
+          >
+            {copy.viewVisits}
           </Link>
         </Button>
       </div>

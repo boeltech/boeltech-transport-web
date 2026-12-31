@@ -6,11 +6,20 @@ import type {
   FleetHistory,
   FleetHistoryPoint,
   FleetPlace,
+  FleetPlaceSince,
   FleetPositions,
   FleetVehiclePosition,
   Geofence,
   GeofencesList,
   GeofenceTypeCode,
+  GeofenceVisit,
+  GeofenceVisitCloseReason,
+  GeofenceVisitFilterOptions,
+  GeofenceVisitMoment,
+  GeofenceVisitPlace,
+  GeofenceVisitsEmptyReason,
+  GeofenceVisitsList,
+  GeofenceVisitStatus,
   GpsAddressStatusType,
   GpsAlert,
   GpsAlertEvaluation,
@@ -67,6 +76,51 @@ export interface ApiFleetPlace {
   type: string;
   more_count: number;
   basis: "current" | "last_known";
+  /** Ausente si el API todavía no lo envía. */
+  since?: FleetPlaceSince | null;
+}
+
+export interface ApiGeofenceVisitMoment {
+  at: string;
+  approximate: boolean;
+  not_before: string | null;
+}
+
+export interface ApiGeofenceVisitPlace {
+  geofence_id: string;
+  name: string;
+  type: GeofenceTypeCode;
+  deleted: boolean;
+}
+
+export interface ApiGeofenceVisit {
+  id: string;
+  vehicle: { id: string; economic_number: string };
+  place: ApiGeofenceVisitPlace;
+  status: GeofenceVisitStatus;
+  entry: ApiGeofenceVisitMoment | null;
+  exit: ApiGeofenceVisitMoment | null;
+  last_inside_at: string;
+  closed_at: string | null;
+  close_reason: GeofenceVisitCloseReason | null;
+  duration_min: number | null;
+  duration_approximate: boolean;
+  has_gap: boolean;
+  is_corrected: boolean;
+}
+
+export interface ApiGeofenceVisitsEnvelope {
+  data: ApiGeofenceVisit[];
+  pagination: ApiGpsAlertsListEnvelope["pagination"];
+  tracking: { available: boolean; data_until: string | null };
+  /** Un API anterior no lo manda. */
+  recording_enabled?: boolean;
+  empty_reason: GeofenceVisitsEmptyReason | null;
+}
+
+export interface ApiGeofenceVisitFiltersResponse {
+  vehicles: { id: string; economic_number: string }[];
+  places: ApiGeofenceVisitPlace[];
 }
 
 export interface ApiFleetVehiclePosition extends ApiParityFragment {
@@ -255,6 +309,81 @@ function mapFleetPlace(
     type: raw.type,
     moreCount: raw.more_count,
     basis: raw.basis,
+    since: raw.since ?? null,
+  };
+}
+
+function mapVisitMoment(
+  raw: ApiGeofenceVisitMoment | null,
+): GeofenceVisitMoment | null {
+  return (
+    raw && {
+      at: raw.at,
+      approximate: raw.approximate,
+      notBefore: raw.not_before,
+    }
+  );
+}
+
+function mapVisitPlace(raw: ApiGeofenceVisitPlace): GeofenceVisitPlace {
+  return {
+    geofenceId: raw.geofence_id,
+    name: raw.name,
+    type: raw.type,
+    deleted: raw.deleted,
+  };
+}
+
+function mapGeofenceVisit(raw: ApiGeofenceVisit): GeofenceVisit {
+  return {
+    id: raw.id,
+    vehicle: {
+      id: raw.vehicle.id,
+      economicNumber: raw.vehicle.economic_number,
+    },
+    place: mapVisitPlace(raw.place),
+    status: raw.status,
+    entry: mapVisitMoment(raw.entry),
+    exit: mapVisitMoment(raw.exit),
+    lastInsideAt: raw.last_inside_at,
+    closedAt: raw.closed_at,
+    closeReason: raw.close_reason,
+    durationMin: raw.duration_min,
+    durationApproximate: raw.duration_approximate,
+    hasGap: raw.has_gap,
+    isCorrected: raw.is_corrected,
+  };
+}
+
+export function mapGeofenceVisitsList(
+  raw: ApiGeofenceVisitsEnvelope,
+): GeofenceVisitsList {
+  return {
+    items: raw.data.map(mapGeofenceVisit),
+    pagination: {
+      page: raw.pagination.page,
+      pageSize: raw.pagination.page_size,
+      total: raw.pagination.total,
+      totalPages: raw.pagination.total_pages,
+    },
+    tracking: {
+      available: raw.tracking.available,
+      dataUntil: raw.tracking.data_until,
+    },
+    recordingEnabled: raw.recording_enabled ?? true,
+    emptyReason: raw.empty_reason,
+  };
+}
+
+export function mapGeofenceVisitFilters(
+  raw: ApiGeofenceVisitFiltersResponse,
+): GeofenceVisitFilterOptions {
+  return {
+    vehicles: raw.vehicles.map((vehicle) => ({
+      id: vehicle.id,
+      economicNumber: vehicle.economic_number,
+    })),
+    places: raw.places.map(mapVisitPlace),
   };
 }
 
