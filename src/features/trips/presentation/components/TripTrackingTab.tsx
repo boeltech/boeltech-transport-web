@@ -99,8 +99,10 @@ import {
 } from "@shared/constants/roles";
 import { usePermissions, useRole } from "@shared/permissions";
 import { tripDetailCopy } from "../copy";
+import { stopTimesCopy } from "../copy/tripDetail/stopTimesCopy";
 import {
-  formatCorrectedEventTitle,
+  formatStopClock,
+  formatStopTimeEventTitle,
   isStopTimeEvent,
 } from "../helpers/stopTimeDisplay";
 import { showTripDetailErrorToast } from "../helpers/toastTripDetailError";
@@ -502,8 +504,15 @@ export function TripTrackingTab({
   const estimatedArrivalLabel = useMemo(() => {
     const eta = timeline?.progress.estimatedArrival;
     if (!eta) return null;
-    return trackingCopy.label.arrivesAt(formatTime(eta.toISOString()));
-  }, [timeline?.progress.estimatedArrival]);
+    if (!stopsReportTimes(timeline.stops)) {
+      return trackingCopy.label.arrivesAt(formatTime(eta.toISOString()));
+    }
+    // Cerrado, lo previsto ya no aplica; en ruta, mismo formato que las horas.
+    return timeline.trip.status === TripStatus.COMPLETED ||
+      timeline.trip.status === TripStatus.CANCELLED
+      ? null
+      : trackingCopy.label.arrivesAt(formatStopClock(eta));
+  }, [timeline]);
 
   if (timelineQuery.isLoading) {
     return (
@@ -827,12 +836,9 @@ export function TripTrackingTab({
                       event.eventType,
                     );
                     const timelineBody = getTrackingEventTimelineBody(event);
-                    const correctedTitle = formatCorrectedEventTitle(
+                    const stopTimeTitle = formatStopTimeEventTitle(
                       event,
-                      relatedStop ??
-                        (event.eventType === "trip_departed"
-                          ? orderedStops[0]
-                          : undefined),
+                      orderedStops,
                     );
                     /** Con horas por origen se dice quién puso cada una. */
                     const authorMeta =
@@ -890,7 +896,7 @@ export function TripTrackingTab({
                               )}
                             >
                               {returnPlannedTitle ??
-                                correctedTitle ??
+                                stopTimeTitle ??
                                 formatTrackingEventLabel(
                                   event.eventType,
                                   relatedStop,
@@ -910,6 +916,11 @@ export function TripTrackingTab({
                                 event.replaced && "line-through",
                               )}
                             >
+                              {event.replaced ? (
+                                <span className="sr-only">
+                                  {stopTimesCopy.replacedTime}{" "}
+                                </span>
+                              ) : null}
                               {formatDateTime(
                                 event.occurredAt.toISOString(),
                               )}

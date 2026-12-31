@@ -60,7 +60,7 @@ import { canOperateCargoAtStop } from "../utils/trackingCargoGating";
 import {
   describeStopTimeConflict,
   describeStopTimeLimit,
-  formatCorrectedEventTitle,
+  formatStopTimeEventTitle,
   resolveStopTimeDisplay,
 } from "./stopTimeDisplay";
 
@@ -144,6 +144,7 @@ describe("origen de la hora", () => {
       "Calculada al cerrar",
     );
     expect(row(closed("trip_close", "18:30")).label).toBe("Hora del cierre");
+    expect(stopTimesCopy.tripClose.departure).toBe("Salida con hora del cierre");
     expect(row(pendingArrival).label).toBe("Llegada por revisar");
     expect(row(clientPending)).toMatchObject({
       label: "Llegada por confirmar",
@@ -316,21 +317,53 @@ describe("textos", () => {
     );
   });
 
+  it("con el límite de otro día, la frase lleva la fecha", () => {
+    const limit = (minAt: Date | null, maxAt: Date | null) =>
+      describeStopTimeLimit({ minAt, maxAt }, new Date(mx("00:40", "2027-01-13")));
+    const other = new Date(mx("09:25"));
+    expect(limit(other, null)).toBe(
+      "No puede ser anterior al 12 ene, 09:25, ni futura.",
+    );
+    expect(limit(null, other)).toBe("No puede ser posterior al 12 ene, 09:25.");
+    expect(limit(other, new Date(mx("01:10", "2027-01-13")))).toBe(
+      "Debe quedar entre 12 ene, 09:25 y 01:10.",
+    );
+  });
+
+  it("sin choque dice que ya se puede usar", () => {
+    expect(describeStopTimeConflict(null, at)).toBe(
+      "La mandó el conductor. Ya no choca con otra hora.",
+    );
+  });
+
+  it("titula llegadas y salidas con el nombre de la parada", () => {
+    const { stops, events } = mapApiTrackingTimeline(apiTimeline());
+    expect(events.map((event) => formatStopTimeEventTitle(event, stops))).toEqual([
+      "Salida de Bodega Lindero",
+      "Llegada a Bodega Lindero",
+      "Salida de Planta Cobre",
+      "Llegada a Planta Cobre",
+    ]);
+    const withoutTimes = stops.map((stop) => ({ ...stop, times: undefined }));
+    expect(formatStopTimeEventTitle(events[0]!, withoutTimes)).toBeNull();
+  });
+
   it("titula la corrección en la bitácora, salvo que la hora no cambie", () => {
+    const { stops } = mapApiTrackingTimeline(apiTimeline());
     const corrected = (previous: string) =>
-      formatCorrectedEventTitle(
+      formatStopTimeEventTitle(
         mapApiTrackingEvent(
           apiEvent({
             occurred_at: mx("09:05"),
             correction: { previous_occurred_at: mx(previous), from: "event" },
           }),
         ),
-        { locationName: "Bodega Lindero", city: "" },
+        stops,
       );
     expect(corrected("09:25")).toBe(
       "Llegada a Bodega Lindero corregida: 09:25 → 09:05",
     );
-    expect(corrected("09:05")).toBeNull();
+    expect(corrected("09:05")).toBe("Llegada a Bodega Lindero");
   });
 
   it("el mapa no marca un evento reemplazado", () => {

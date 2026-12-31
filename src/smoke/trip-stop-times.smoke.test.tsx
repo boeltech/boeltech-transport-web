@@ -3,7 +3,7 @@
  * API simulada con la forma del contrato; no requiere backend.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TripStatus } from "@features/trips/domain";
@@ -227,6 +227,10 @@ describe("corregir y resolver", () => {
       sheet().getByText("El conductor mandó 09:05; está registrada 09:25."),
     ).toBeInTheDocument();
     expect(sheet().getByRole("button", { name: "Corregir hora" })).toBeEnabled();
+    // La registrada va primero.
+    expect(
+      sheet().getAllByRole("listitem").map((row) => row.textContent?.slice(0, 5)),
+    ).toEqual(["09:25", "09:05"]);
 
     api.post.mockImplementationOnce(async () => {
       const { second } = inRouteTimes();
@@ -318,6 +322,8 @@ describe("corregir y resolver", () => {
           correction: apiCorrection({
             allowed: false,
             blocked_reason: "stamping",
+            min_at: mx("07:30"),
+            max_at: mx("10:30"),
           }),
         }),
       },
@@ -325,7 +331,71 @@ describe("corregir y resolver", () => {
     await renderTab();
     await user.click(link("Corregir hora de llegada a Bodega Lindero"));
     expect(sheet().getByText("Espera a que termine el timbrado.")).toBeInTheDocument();
-    expect(sheet().getByRole("button", { name: "Guardar corrección" })).toBeDisabled();
+    const save = sheet().getByRole("button", { name: "Guardar corrección" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription("Espera a que termine el timbrado.");
+    expect(sheet().getByText("Debe quedar entre 07:30 y 10:30.")).toBeInTheDocument();
+  });
+
+  it("timbrando, «Usar» queda deshabilitado y explicado", async () => {
+    const user = userEvent.setup();
+    setTimes({
+      third: {
+        arrival: {
+          ...EMPTY_TIME,
+          report: pendingReport({
+            can_accept: true,
+            can_resolve: false,
+            conflict: null,
+            correction: apiCorrection({
+              allowed: false,
+              blocked_reason: "stamping",
+            }),
+          }),
+        },
+        departure: EMPTY_TIME,
+      },
+    });
+    await renderTab();
+    await user.click(link("Revisar hora de llegada a Almacén Sauce"));
+    const use = sheet().getByRole("button", { name: "Usar 10:15" });
+    expect(use).toBeDisabled();
+    expect(use).toHaveAccessibleDescription("Espera a que termine el timbrado.");
+  });
+
+  it("con el teclado del celular abierto, la hoja ocupa solo lo visible", async () => {
+    const user = userEvent.setup();
+    const viewport = Object.assign(new EventTarget(), {
+      height: 844,
+      offsetTop: 0,
+      scale: 1,
+    });
+    vi.stubGlobal("visualViewport", viewport);
+    vi.stubGlobal("innerHeight", 844);
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      await renderTab();
+      await user.click(link("Corregir hora de llegada a Bodega Lindero"));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.style.height).toBe("");
+      await user.click(sheet().getByLabelText("Motivo"));
+      scrollIntoView.mockClear();
+      viewport.height = 553;
+      act(() => void viewport.dispatchEvent(new Event("resize")));
+      expect(dialog.style.height).toBe("553px");
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(
+        sheet().getByLabelText("Motivo"),
+      );
+      viewport.height = 844;
+      act(() => void viewport.dispatchEvent(new Event("resize")));
+      expect(dialog.style.height).toBe("");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    }
   });
 
   it("al cancelar, el foco vuelve al enlace", async () => {
@@ -473,6 +543,7 @@ describe("otros estados", () => {
     expect(screen.getByText("Calculada al cerrar 10:25")).toBeInTheDocument();
     expect(screen.getByText("Hora del cierre 18:30")).toBeInTheDocument();
     expect(screen.queryByText(/Corregir hora|Revisar hora/)).toBeNull();
+    expect(screen.queryByText(/Llega ~/)).toBeNull();
   });
 
   it("la bitácora dice quién corrigió y por qué", async () => {
@@ -497,6 +568,8 @@ describe("otros estados", () => {
       screen.getByText("Llegada a Bodega Lindero corregida: 09:25 → 09:05"),
     ).toBeInTheDocument();
     expect(screen.getByText("Irene Salas · Se capturó tarde")).toBeInTheDocument();
+    expect(screen.getByText("Hora reemplazada")).toHaveClass("sr-only");
+    expect(screen.getByText(/Llega ~15:20/)).toBeInTheDocument();
   });
 
   it("sin times, Paradas y bitácora se ven como antes", async () => {
@@ -512,5 +585,12 @@ describe("otros estados", () => {
     expect(screen.getByText(/Llegada plan — · real 09:25/)).toBeInTheDocument();
     expect(screen.queryByText(/Corregir hora|Revisar hora|por revisar/)).toBeNull();
     expect(screen.queryByText("Irene Salas")).toBeNull();
+    expect(screen.getByText("Llegada — Origen")).toBeInTheDocument();
+  });
+
+  it("origen sin salida: muestra la programada", async () => {
+    setTimes({ origin: { arrival: EMPTY_TIME, departure: EMPTY_TIME } });
+    await renderTab();
+    expect(screen.getByText("Salida programada 07:00")).toBeInTheDocument();
   });
 });

@@ -12,6 +12,8 @@ import type {
   TripStop,
 } from "@features/trips/domain";
 
+import { cn } from "@shared/lib/utils/cn";
+
 import { stopTimesCopy as copy } from "../../copy/tripDetail/stopTimesCopy";
 import {
   describeStopTimeConflict,
@@ -51,6 +53,8 @@ export type StopTimesListProps = {
   stop: TripStop;
   /** Hora prevista, para lo que aún no ocurre. */
   estimated?: Partial<Record<StopTimeKind, Date | null>>;
+  /** La salida prevista del origen es la programada del viaje. */
+  usesScheduledDeparture?: boolean;
   viewer?: StopTimesViewer;
   onCorrect?: (stopId: string, kind: StopTimeKind) => void;
   onReview?: (stopId: string, kind: StopTimeKind, reportId: string) => void;
@@ -63,6 +67,7 @@ export type StopTimesListProps = {
 export function StopTimesList({
   stop,
   estimated,
+  usesScheduledDeparture = false,
   viewer = "office",
   onCorrect,
   onReview,
@@ -112,7 +117,10 @@ export function StopTimesList({
       const plan = estimated?.[kind];
       return plan ? (
         <p className="text-xs tabular-nums text-muted-foreground">
-          {copy.estimated(kind)} {formatStopClock(plan, scheduleDay)}
+          {kind === "departure" && usesScheduledDeparture
+            ? copy.scheduledDeparture
+            : copy.estimated(kind)}{" "}
+          {formatStopClock(plan, scheduleDay)}
         </p>
       ) : null;
     }
@@ -178,7 +186,16 @@ export function StopTimesList({
       return null;
     }
     return (
-      <div className="relative z-[1] -ml-11 flex gap-1.5 bg-card text-xs text-muted-foreground sm:ml-0 sm:bg-transparent">
+      <div
+        className={cn(
+          "relative z-[1] -ml-11 flex gap-1.5 text-xs text-muted-foreground sm:ml-0",
+          // En celular la línea entre paradas termina aquí: se tapa hasta el
+          // final de la fila, que la recorta, con el mismo fondo de la fila.
+          "max-sm:before:absolute max-sm:before:left-0 max-sm:before:top-0 max-sm:before:-z-[1] max-sm:before:h-screen max-sm:before:w-8 max-sm:before:bg-card max-sm:before:content-['']",
+          "max-sm:before:bg-[image:linear-gradient(var(--stop-row-tint,transparent),var(--stop-row-tint,transparent))]",
+        )}
+        data-stop-time-repeated=""
+      >
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         <div className="min-w-0">
           <span className="tabular-nums">

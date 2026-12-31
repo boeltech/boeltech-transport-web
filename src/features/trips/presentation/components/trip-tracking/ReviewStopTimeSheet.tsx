@@ -14,7 +14,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
@@ -30,9 +29,10 @@ import { StopTimeUnderReviewNotice } from "./StopTimeNotice";
 import {
   STOP_TIME_SHEET_BUTTON_CLASS,
   STOP_TIME_SHEET_CONTENT_CLASS,
-  STOP_TIME_SHEET_FOOTER_CLASS,
   STOP_TIME_SHEET_HEADER_CLASS,
+  STOP_TIME_STAMPING_ID,
 } from "./stopTimeSheetLayout";
+import { StopTimeSheetFooter } from "./StopTimeSheetFooter";
 import { TRACKING_SHEET_BODY_CLASS } from "./trackingSheetLayout";
 import type {
   CorrectStopTimeTarget,
@@ -124,6 +124,8 @@ export function ReviewStopTimeSheet({
   const stamping =
     (isRepeated ? shown.correction : correction)?.blockedReason === "stamping";
 
+  const blockedBy = stamping ? STOP_TIME_STAMPING_ID : undefined;
+
   const handleResolve = async (action: ResolveStopTimeReportAction) => {
     setSaving(true);
     try {
@@ -170,7 +172,7 @@ export function ReviewStopTimeSheet({
         }
       : null
     : resolveOtherRow(stops, target);
-  const rows = isRepeated ? [reportedRow, otherRow] : [otherRow, reportedRow];
+  const rows = [otherRow, reportedRow];
 
   const cancelButton = (
     <Button
@@ -265,22 +267,19 @@ export function ReviewStopTimeSheet({
             )}
           </ul>
 
-          {stamping ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {copy.stamping}
-            </p>
-          ) : report.canAccept && correction?.cartaPorteNotice ? (
+          {!stamping && report.canAccept && correction?.cartaPorteNotice ? (
             <StopTimeCartaPorteNotice />
           ) : null}
         </div>
 
-        <SheetFooter className={STOP_TIME_SHEET_FOOTER_CLASS}>
+        <StopTimeSheetFooter stamping={stamping}>
           {isRepeated && shown.at ? (
             <>
               <Button
                 variant="outline"
                 className={STOP_TIME_SHEET_BUTTON_CLASS}
                 disabled={saving || !report.canResolve}
+                aria-describedby={blockedBy}
                 onClick={() => void handleResolve("keep")}
               >
                 {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
@@ -306,6 +305,7 @@ export function ReviewStopTimeSheet({
                 <Button
                   className={STOP_TIME_SHEET_BUTTON_CLASS}
                   disabled={saving || !report.canResolve}
+                  aria-describedby={blockedBy}
                   onClick={() => void handleResolve("accept")}
                 >
                   {saving ? (
@@ -316,7 +316,7 @@ export function ReviewStopTimeSheet({
               ) : null}
             </>
           )}
-        </SheetFooter>
+        </StopTimeSheetFooter>
       </SheetContent>
     </Sheet>
   );

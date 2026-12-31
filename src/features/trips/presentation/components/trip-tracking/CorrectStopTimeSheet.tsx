@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { useCorrectStopTime } from "@features/trips/application";
@@ -19,7 +19,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
@@ -40,11 +39,14 @@ import { StopTimeCartaPorteNotice } from "./StopTimeCartaPorteNotice";
 import {
   STOP_TIME_SHEET_BUTTON_CLASS,
   STOP_TIME_SHEET_CONTENT_CLASS,
-  STOP_TIME_SHEET_FOOTER_CLASS,
   STOP_TIME_SHEET_HEADER_CLASS,
+  STOP_TIME_STAMPING_ID,
 } from "./stopTimeSheetLayout";
+import { StopTimeNotice } from "./StopTimeNotice";
+import { StopTimeSheetFooter } from "./StopTimeSheetFooter";
 import { TRACKING_SHEET_BODY_CLASS } from "./trackingSheetLayout";
 import type { CorrectStopTimeTarget } from "./useStopTimeSheets";
+import { revealFocusedField, useVisibleSheetArea } from "./useVisibleSheetArea";
 
 const TIME_FIELD_ID = "stop-time-corrected-at";
 const REASON_FIELD_ID = "stop-time-reason";
@@ -120,6 +122,14 @@ export function CorrectStopTimeSheet({
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const visibleArea = useVisibleSheetArea();
+  const visibleHeight = visibleArea?.height;
+
+  // Al abrirse el teclado o salir un error, el campo queda sobre los botones.
+  useEffect(() => {
+    revealFocusedField(bodyRef.current);
+  }, [visibleHeight, errors]);
 
   const stopIndex = stops.findIndex((stop) => stop.id === target.stopId);
   const stop = stops[stopIndex];
@@ -198,6 +208,7 @@ export function CorrectStopTimeSheet({
     >
       <SheetContent
         className={STOP_TIME_SHEET_CONTENT_CLASS}
+        style={visibleArea}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <SheetHeader className={STOP_TIME_SHEET_HEADER_CLASS}>
@@ -207,7 +218,11 @@ export function CorrectStopTimeSheet({
           <SheetTitle>{copy.correctTitle(target.kind, place)}</SheetTitle>
         </SheetHeader>
 
-        <div className={TRACKING_SHEET_BODY_CLASS}>
+        <div
+          ref={bodyRef}
+          className={TRACKING_SHEET_BODY_CLASS}
+          onFocus={(event) => revealFocusedField(event.currentTarget)}
+        >
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             {target.reportId ? copy.reportedPrefix : copy.registeredPrefix}{" "}
             <span className="font-semibold tabular-nums text-foreground">
@@ -221,12 +236,12 @@ export function CorrectStopTimeSheet({
           </p>
 
           {formError ? (
-            <p role="alert" className="text-sm text-destructive">
+            <StopTimeNotice role="alert" className="text-sm">
               {formError}
-            </p>
+            </StopTimeNotice>
           ) : null}
 
-          <div className="space-y-2">
+          <div className="space-y-2" data-sheet-field="">
             <Label htmlFor={TIME_FIELD_ID}>{copy.timeLabel}</Label>
             <DateTimeField
               id={TIME_FIELD_ID}
@@ -247,29 +262,27 @@ export function CorrectStopTimeSheet({
             <FieldInlineError fieldId={TIME_FIELD_ID} message={errors.time} />
           </div>
 
-          <FiscalCorrectionReasonField
-            id={REASON_FIELD_ID}
-            label={copy.reasonLabel}
-            placeholder={tripChangeCopy.dialog.reasonPlaceholder}
-            value={reason}
-            onChange={(next) => {
-              setReason(next);
-              clearError("reason");
-            }}
-            error={errors.reason}
-            disabled={saving}
-          />
+          <div data-sheet-field="">
+            <FiscalCorrectionReasonField
+              id={REASON_FIELD_ID}
+              label={copy.reasonLabel}
+              placeholder={tripChangeCopy.dialog.reasonPlaceholder}
+              value={reason}
+              onChange={(next) => {
+                setReason(next);
+                clearError("reason");
+              }}
+              error={errors.reason}
+              disabled={saving}
+            />
+          </div>
 
-          {stamping ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {copy.stamping}
-            </p>
-          ) : correction?.cartaPorteNotice ? (
+          {!stamping && correction?.cartaPorteNotice ? (
             <StopTimeCartaPorteNotice />
           ) : null}
         </div>
 
-        <SheetFooter className={STOP_TIME_SHEET_FOOTER_CLASS}>
+        <StopTimeSheetFooter stamping={stamping}>
           <Button
             variant="outline"
             className={STOP_TIME_SHEET_BUTTON_CLASS}
@@ -282,11 +295,12 @@ export function CorrectStopTimeSheet({
             className={STOP_TIME_SHEET_BUTTON_CLASS}
             onClick={() => void handleSave()}
             disabled={saving || !canSave}
+            aria-describedby={stamping ? STOP_TIME_STAMPING_ID : undefined}
           >
             {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {copy.action.save}
           </Button>
-        </SheetFooter>
+        </StopTimeSheetFooter>
       </SheetContent>
     </Sheet>
   );

@@ -11,12 +11,15 @@ import { formatStopClock } from "../../helpers/stopTimeDisplay";
 export function StopTimeNotice({
   children,
   className,
+  role,
 }: {
   children: ReactNode;
   className?: string;
+  role?: "note" | "alert";
 }) {
   return (
     <div
+      role={role}
       className={cn(
         "flex gap-2 rounded-r-md border-l-4 border-l-warning bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground [&_button]:text-inherit",
         className,

@@ -33,7 +33,6 @@ export function StopTimeRejectionAction({
     <>
       {stop && kind && canCorrect ? (
         <StopTimeLink
-          className="text-foreground"
           label={copy.correctLinkLabel(kind, stopPlaceName(stop))}
           onClick={() => sheets.openCorrect(stop.id, kind)}
         >

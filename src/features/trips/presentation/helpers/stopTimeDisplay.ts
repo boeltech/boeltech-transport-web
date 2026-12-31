@@ -50,17 +50,21 @@ export function resolveStopTimeDisplay(
   return { state: "registered", at: time.at };
 }
 
+function isAnotherDay(at: Date, reference?: Date | null): boolean {
+  return (
+    reference != null &&
+    toMexicoDayKey(at.toISOString()) !==
+      toMexicoDayKey(reference.toISOString())
+  );
+}
+
 /** HH:mm de México en 24 h, como la API; con fecha si no es el día de referencia. */
 export function formatStopClock(at: Date, reference?: Date | null): string {
   const iso = at.toISOString();
   const clock = utcIsoToLocalInput(iso).slice(11, 16);
-  if (
-    reference &&
-    toMexicoDayKey(iso) !== toMexicoDayKey(reference.toISOString())
-  ) {
-    return `${formatDayMonth(iso)}, ${clock}`;
-  }
-  return clock;
+  return isAnotherDay(at, reference)
+    ? `${formatDayMonth(iso)}, ${clock}`
+    : clock;
 }
 
 export function stopPlaceName(
@@ -75,9 +79,10 @@ export function describeStopTimeConflict(
   conflict: StopTimeConflict | null,
   reportedAt: Date | null,
 ): string {
-  if (!conflict?.reason) return copy.noConflict;
+  if (!conflict) return copy.noConflict;
+  if (!conflict.reason) return copy.sentByDriverOnly;
   if (conflict.reason === "future") return copy.conflictFuture;
-  if (!conflict.at) return copy.noConflict;
+  if (!conflict.at) return copy.sentByDriverOnly;
 
   const time = formatStopClock(conflict.at, reportedAt);
   if (conflict.reason === "destination_too_close") {
@@ -106,8 +111,17 @@ export function describeStopTimeLimit(
   const min = minAt ? formatStopClock(minAt, reference) : null;
   const max = maxAt ? formatStopClock(maxAt, reference) : null;
   if (min && max) return copy.limitBetween(min, max);
-  if (min) return copy.limitAfter(min);
-  return max ? copy.limitBefore(max) : copy.limitNotFuture;
+  if (min) {
+    return isAnotherDay(minAt!, reference)
+      ? copy.limitAfterDated(min)
+      : copy.limitAfter(min);
+  }
+  if (max) {
+    return isAnotherDay(maxAt!, reference)
+      ? copy.limitBeforeDated(max)
+      : copy.limitBefore(max);
+  }
+  return copy.limitNotFuture;
 }
 
 const KIND_BY_EVENT: Partial<Record<TrackingEvent["eventType"], StopTimeKind>> =
@@ -118,24 +132,43 @@ const KIND_BY_EVENT: Partial<Record<TrackingEvent["eventType"], StopTimeKind>> =
     trip_departed: "departure",
   };
 
+/** Parada del evento; la salida y el fin del viaje pueden venir sin ella. */
+function eventStop(
+  event: Pick<TrackingEvent, "eventType" | "stopId">,
+  stops: readonly TripStop[],
+): TripStop | undefined {
+  if (event.stopId) return stops.find((stop) => stop.id === event.stopId);
+  if (event.eventType === "trip_departed") return stops[0];
+  if (event.eventType === "trip_arrived") return stops.at(-1);
+  return undefined;
+}
+
 /** Evento que dejó una llegada o una salida. */
 export function isStopTimeEvent(event: Pick<TrackingEvent, "eventType">) {
   return KIND_BY_EVENT[event.eventType] !== undefined;
 }
 
-/** Bitácora: «Llegada a Bodega Lindero corregida: 09:25 → 09:05». */
-export function formatCorrectedEventTitle(
+/**
+ * Bitácora: «Llegada a Bodega Lindero» y, si se corrigió,
+ * «Llegada a Bodega Lindero corregida: 09:25 → 09:05». `null` sin `times`.
+ */
+export function formatStopTimeEventTitle(
   event: TrackingEvent,
-  stop: Pick<TripStop, "locationName" | "city"> | undefined,
+  stops: readonly TripStop[],
 ): string | null {
   const kind = KIND_BY_EVENT[event.eventType];
-  if (!event.correction || !kind) return null;
+  const stop = eventStop(event, stops);
+  if (!kind || !stop?.times) return null;
+  const place = stopPlaceName(stop);
+  if (!event.correction) return copy.timeAtTitle(kind, place);
   const { previousOccurredAt } = event.correction;
   // Se usó tal cual la hora del conductor: no hay antes y después.
-  if (previousOccurredAt.getTime() === event.occurredAt.getTime()) return null;
+  if (previousOccurredAt.getTime() === event.occurredAt.getTime()) {
+    return copy.timeAtTitle(kind, place);
+  }
   return copy.corrected(
     kind,
-    stop ? stopPlaceName(stop) : "la parada",
+    place,
     formatStopClock(previousOccurredAt, event.occurredAt),
     formatStopClock(event.occurredAt, previousOccurredAt),
   );

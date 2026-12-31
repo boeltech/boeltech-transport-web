@@ -324,9 +324,11 @@ function TripTrackingStopsTimelineItem({
       <div
         className={cn(
           "relative flex gap-3 rounded-lg px-1 py-3 transition-colors",
-          selected && "bg-muted/40",
+          "max-sm:has-[[data-stop-time-repeated]]:overflow-clip",
+          selected &&
+            "bg-muted/40 [--stop-row-tint:color-mix(in_oklab,var(--muted)_40%,transparent)]",
           row.isActionTarget && showHints && !selected
-            ? "bg-primary/5"
+            ? "bg-primary/5 [--stop-row-tint:color-mix(in_oklab,var(--primary)_5%,transparent)]"
             : null,
         )}
       >
@@ -436,6 +438,7 @@ function TripTrackingStopsTimelineItem({
             <StopTimesList
               stop={row.stop}
               estimated={estimatedStopTimes}
+              usesScheduledDeparture={isOrigin && !row.stop.estimatedDeparture}
               viewer={stopTimesViewer}
               onCorrect={onCorrectStopTime}
               onReview={onReviewStopTime}

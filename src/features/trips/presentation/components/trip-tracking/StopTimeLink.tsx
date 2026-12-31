@@ -21,7 +21,7 @@ export function StopTimeLink({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-11 cursor-pointer items-center rounded-sm text-xs font-medium text-primary underline underline-offset-2",
+        "inline-flex min-h-11 cursor-pointer items-center rounded-sm text-xs font-medium text-primary-700 underline underline-offset-2",
         "hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "sm:inline sm:min-h-0",
         className,

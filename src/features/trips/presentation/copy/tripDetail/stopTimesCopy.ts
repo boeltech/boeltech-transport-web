@@ -22,13 +22,14 @@ export const stopTimesCopy = {
   },
   tripClose: {
     arrival: "Hora del cierre",
-    departure: "Salida, hora del cierre",
+    departure: "Salida con hora del cierre",
   },
   unconfirmed: (kind: StopTimeKind) => `${NOUN[kind]} sin confirmar`,
   /** Cliente: sin hora ni autor. */
   awaiting: (kind: StopTimeKind) => `${NOUN[kind]} por confirmar`,
   underReview: (kind: StopTimeKind) => `${NOUN[kind]} por revisar`,
   estimated: (kind: StopTimeKind) => `${NOUN[kind]} estimada`,
+  scheduledDeparture: "Salida programada",
   underReviewAt: (kind: StopTimeKind, time: string) =>
     `${NOUN[kind]} por revisar: ${time}.`,
   sentByDriver: SENT_BY_DRIVER,
@@ -38,7 +39,8 @@ export const stopTimesCopy = {
   timeAtTitle: (kind: StopTimeKind, place: string) =>
     `${NOUN[kind]} ${kind === "arrival" ? "a" : "de"} ${place}`,
   thisStop: "esta parada",
-  noConflict: `${SENT_BY_DRIVER}.`,
+  sentByDriverOnly: `${SENT_BY_DRIVER}.`,
+  noConflict: `${SENT_BY_DRIVER}. Ya no choca con otra hora.`,
   conflictFuture: `${SENT_BY_DRIVER}, pero es una hora futura.`,
   conflictBefore: (other: string, time: string) =>
     `${SENT_BY_DRIVER}, pero es anterior a la ${other} (${time}).`,
@@ -81,6 +83,10 @@ export const stopTimesCopy = {
     `Debe quedar entre ${min} y ${max}.`,
   limitAfter: (min: string) => `No puede ser anterior a las ${min} ni futura.`,
   limitBefore: (max: string) => `No puede ser posterior a las ${max}.`,
+  /** Con fecha, si la otra hora es de otro día. */
+  limitAfterDated: (min: string) =>
+    `No puede ser anterior al ${min}, ni futura.`,
+  limitBeforeDated: (max: string) => `No puede ser posterior al ${max}.`,
   limitNotFuture: "No puede ser futura.",
   reviewTitle: "Revisar hora",
   action: {
@@ -93,6 +99,7 @@ export const stopTimesCopy = {
   },
   corrected: (kind: StopTimeKind, place: string, from: string, to: string) =>
     `${NOUN[kind]} ${kind === "arrival" ? "a" : "de"} ${place} corregida: ${from} → ${to}`,
+  replacedTime: "Hora reemplazada",
   toast: {
     timeCorrected: "Hora corregida",
     timeRegistered: "Hora registrada",
