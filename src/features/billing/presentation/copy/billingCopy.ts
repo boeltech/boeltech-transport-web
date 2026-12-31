@@ -535,6 +535,9 @@ export const billingCopy = {
     payFailed: "No se pudo completar el cargo de suscripción.",
     payCardRailOff:
       "El pago con tarjeta no está disponible para esta cuenta. Paga por transferencia.",
+    payTransferInReview: "Este cargo tiene una transferencia en revisión.",
+    payUnderReview:
+      "Estamos revisando un pago de este cargo. Por ahora no se cobrará a tu tarjeta.",
     payNeedsCard:
       "Guarda un método de pago abajo para pagar el cargo de suscripción desde aquí.",
     autoChargeFailed: "No se pudo cobrar la tarjeta",
@@ -671,6 +674,7 @@ export const billingCopy = {
       "Pagas por transferencia. Si necesitas los datos bancarios, escríbenos.",
     descriptionTransferSaved:
       "Por ahora no cobramos a tu tarjeta guardada. Paga por transferencia.",
+    descriptionTransferReview: "Pagas por transferencia.",
     descriptionTransferReady: "Pagas por transferencia. Usa estos datos.",
     bankLabel: "Banco",
     beneficiaryLabel: "Beneficiario",
@@ -762,6 +766,45 @@ export const billingCopy = {
     level: {
       label: "Análisis de rentabilidad",
       profitabilityLink: "Ver rentabilidad de tus viajes",
+    },
+  },
+  /** Transferencia avisada por la cuenta, mientras Boeltech la busca. */
+  transferNotice: {
+    badge: "En revisión",
+    title: "Transferencia en revisión",
+    titleOne: "1 transferencia en revisión",
+    body: "No transfieras de nuevo. Boeltech está buscando tu pago en el banco.",
+    monthBody: (months: string, amount: string) =>
+      `${months}, ${amount}. No la pagues de nuevo.`,
+    cardBody: (chargeCount: number) =>
+      chargeCount === 1
+        ? "No cobraremos este cargo a tu tarjeta mientras buscamos tu pago."
+        : "No cobraremos estos cargos a tu tarjeta mientras buscamos tu pago.",
+    amountLabel: "Monto",
+    dateLabel: "Fecha",
+    keyLabel: "Clave",
+    fileLabel: "Archivo",
+    reportedLabel: "Avisó",
+    reportedBy: (name: string, dateLabel: string) => `${name}, ${dateLabel}`,
+    correct: "Corregir aviso",
+    problems: "¿Problemas?",
+    /** Línea bajo la tabla de «Saldo pendiente», por partes: monto y negritas. */
+    line: {
+      reported: "Avisaste una transferencia por ",
+      ofMonths: (months: string) => ` de ${months}. `,
+      doNotTransfer: "No transfieras de nuevo:",
+      doNotRepeat: "No la hagas de nuevo:",
+      balance: " el saldo baja cuando Boeltech registre tu pago.",
+      balancePayRest:
+        " el saldo baja cuando Boeltech registre tu pago. Paga el resto con los datos de Cómo pagas.",
+      underReview: "Estamos revisando un pago de este cargo. ",
+      doNotPay: "No pagues de nuevo:",
+      underReviewOf: (month: string) =>
+        `Estamos revisando un pago de ${month}. `,
+      doNotPayMonth: "No pagues ese mes de nuevo:",
+      underReviewAfter:
+        " por ahora no se cobrará a tu tarjeta. Si tienes dudas, ",
+      contact: "escríbenos",
     },
   },
   contact: {

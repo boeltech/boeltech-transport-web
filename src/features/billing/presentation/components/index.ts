@@ -11,6 +11,7 @@ export { BillingContactCard } from "./BillingContactCard";
 export { BillingContactLink } from "./BillingContactLink";
 export { BillingCollapsibleSection } from "./BillingCollapsibleSection";
 export { PaymentMethodsCard } from "./PaymentMethodsCard";
+export { TransferNoticeStatus } from "./TransferNoticeStatus";
 export { BankTransferDetails } from "./BankTransferDetails";
 export { BillingSaasInvoiceHistoryCard } from "./BillingSaasInvoiceHistoryCard";
 export { BillingFiscalReceiverCard } from "./BillingFiscalReceiverCard";

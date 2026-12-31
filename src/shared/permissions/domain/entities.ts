@@ -43,6 +43,7 @@ export const MODULES = [
   "settings",
   "billing",
   "billing_service_concepts",
+  "billing_transfer_notices",
   "audit_logs",
   "catalogs",
   "imports",

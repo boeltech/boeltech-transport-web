@@ -11,9 +11,11 @@ import type {
 } from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
 import { formatBillingPeriodKeyLong } from "./billingFormatters";
+import { isChargeUnderReview, payableInvoices } from "./transferNotice";
 
 export type ChargeNoticeKind =
   | "none"
+  | "review"
   | "s1"
   | "s1b"
   | "s2"
@@ -70,6 +72,8 @@ export interface ChargeRowView {
   primary: boolean;
   showRail: boolean;
   omitDueStatus: boolean;
+  /** Transferencia avisada o depósito en revisión: sin botón ni días de atraso. */
+  underReview: boolean;
   actionLabel: string | null;
 }
 
@@ -143,6 +147,8 @@ function invoiceKind(
   outOfCardRail: boolean,
   overlay?: ChargeNoticeOverlay,
 ): ChargeNoticeKind {
+  /** Va antes que todo, también que una espera local: lo avisado no se paga. */
+  if (isChargeUnderReview(invoice)) return "review";
   const collection = collectionOf(invoice, overlay);
   const state = collection?.state ?? "none";
   /** F5: confirming va antes que la lista. Fuera de lista con cobro vivo no pide transferir. */
@@ -289,6 +295,7 @@ function rowAction(
   hasSavedCard: boolean,
   cardRailEnabled: boolean,
 ): ChargeRowAction {
+  if (kind === "review") return "none";
   if (kind === "s4" || kind === "s4b") return "confirming";
   if (!canUpdate || !cardRailEnabled) return "none";
   if (kind === "bank") return "opening_bank";
@@ -402,7 +409,10 @@ export function resolveChargeNotice(
   const outOfCardRail = Boolean(cardRail && !cardRail.enabled);
   const cardActionsOn = Boolean(cardRail?.enabled);
   const overlay = input.overlay;
-  const primary = pickPrimaryInvoice(invoices, outOfCardRail, overlay);
+  /** Lo que está en revisión no elige el mensaje; si otro lo necesita, nombra su mes. */
+  const payable = payableInvoices(invoices);
+  const allUnderReview = invoices.length > 0 && payable.length === 0;
+  const primary = pickPrimaryInvoice(payable, outOfCardRail, overlay);
   const primaryKind = primary
     ? invoiceKind(primary, outOfCardRail, overlay)
     : cardRail && !cardRail.enabled
@@ -437,21 +447,22 @@ export function resolveChargeNotice(
         kind !== "none" &&
         kind !== "s5" &&
         kind !== "s5b",
-      omitDueStatus: isWaitKind(kind),
+      omitDueStatus: isWaitKind(kind) || kind === "review",
+      underReview: kind === "review",
       actionLabel: actionLabel(action),
     };
   });
 
   let grace: ChargeGraceMode = "full";
   if (primaryKind === "bank") grace = "none";
-  else if (waitVisible) grace = "short";
+  else if (waitVisible || allUnderReview) grace = "short";
 
   return {
     banner,
     rows,
     grace,
     howYouPay: howYouPayFor(primaryKind, cardRail, primary, input.currentCard),
-    transferFooter: outOfCardRail && !waitVisible,
+    transferFooter: outOfCardRail && !waitVisible && !allUnderReview,
     primaryInvoiceId: primary?.id ?? null,
   };
 }

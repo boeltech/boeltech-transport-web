@@ -34,6 +34,9 @@ import type {
   BillingSaasReversalKind,
   BillingSaasReversalStatus,
   BillingBankTransfer,
+  BillingTransferNoticeRef,
+  BillingTransferNotices,
+  BillingTransferNoticeStatus,
 } from "../domain/entities";
 import type {
   PendingStamp,
@@ -204,6 +207,8 @@ export interface ApiBillingArrearsInvoice {
   folio?: string | null;
   cfdi?: ApiSaasCfdiTenantAddon | null;
   collection?: ApiBillingCollection | null;
+  transfer_notice?: { id: string; status: string } | null;
+  payment_under_review?: boolean;
 }
 
 export interface ApiBillingArrears {
@@ -491,6 +496,63 @@ export function mapBillingCardRail(
   };
 }
 
+const TRANSFER_NOTICE_STATUSES = new Set<string>([
+  "in_review",
+  "not_found",
+  "other_amount",
+] satisfies BillingTransferNoticeStatus[]);
+
+function isTransferNoticeStatus(
+  raw: string,
+): raw is BillingTransferNoticeStatus {
+  return TRANSFER_NOTICE_STATUSES.has(raw);
+}
+
+function mapBillingTransferNoticeRef(
+  raw: { id: string; status: string } | null | undefined,
+): BillingTransferNoticeRef | null {
+  if (!raw || !isTransferNoticeStatus(raw.status)) return null;
+  return { id: raw.id, status: raw.status };
+}
+
+export interface ApiBillingTransferNotice {
+  id: string;
+  status: string;
+  total_cents: number;
+  paid_on: string;
+  tracking_key: string | null;
+  file: { name: string; size: number } | null;
+  reported_by_name: string;
+  reported_at: string;
+}
+
+export interface ApiBillingTransferNotices {
+  enabled: boolean;
+  notices: ApiBillingTransferNotice[];
+}
+
+export const mapBillingTransferNotices = (
+  raw: ApiBillingTransferNotices,
+): BillingTransferNotices => ({
+  enabled: Boolean(raw.enabled),
+  notices: (raw.notices ?? []).flatMap((notice) =>
+    isTransferNoticeStatus(notice.status)
+      ? [
+          {
+            id: notice.id,
+            status: notice.status,
+            totalCents: notice.total_cents,
+            paidOn: notice.paid_on,
+            trackingKey: notice.tracking_key,
+            fileName: notice.file?.name ?? null,
+            reportedByName: notice.reported_by_name,
+            reportedAt: notice.reported_at,
+          },
+        ]
+      : [],
+  ),
+});
+
 export const mapBillingArrears = (raw: ApiBillingArrears): BillingArrears => ({
   currency: raw.currency,
   openCount: raw.open_count,
@@ -511,6 +573,8 @@ export const mapBillingArrears = (raw: ApiBillingArrears): BillingArrears => ({
     folio: invoice.folio ?? null,
     cfdi: mapSaasCfdiTenantAddon(invoice.cfdi),
     collection: mapBillingCollection(invoice.collection),
+    transferNotice: mapBillingTransferNoticeRef(invoice.transfer_notice),
+    paymentUnderReview: Boolean(invoice.payment_under_review),
   })),
 });
 

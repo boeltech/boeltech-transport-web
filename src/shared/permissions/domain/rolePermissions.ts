@@ -275,6 +275,11 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
       // Lockstep API PERMISSIONS.billing.update: ["admin"] (Stripe-A WS-A / ADR-0076 E6)
       "billing.read",
 
+      // Avisos de transferencia de «Tu plan» — lockstep API billing_transfer_notices
+      "billing_transfer_notices.read",
+      "billing_transfer_notices.create",
+      "billing_transfer_notices.update",
+
       // Nómina - Control total
       "payroll.read",
       "payroll.create",

@@ -13,7 +13,7 @@ import {
 } from "../../domain/entities";
 import { billingApi } from "../../infrastructure/billingApi";
 
-function useBillingQueryEnabled(): boolean {
+export function useBillingQueryEnabled(): boolean {
   const { isAuthenticated, user } = useAuth();
   return Boolean(
     isAuthenticated && user && !isSubscriptionPaywallExemptRole(user.role),

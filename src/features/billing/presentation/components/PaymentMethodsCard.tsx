@@ -79,6 +79,10 @@ interface PaymentMethodsCardProps {
   hideTransfer?: boolean;
   /** Sin configurar: el enlace de hoy, dentro de la tarjeta. */
   showTransferContact?: boolean;
+  /** Texto antes del enlace de contacto. */
+  transferContactPrompt?: string | null;
+  /** Transferencias en revisión. Van tras la tarjeta y antes de los datos para pagar. */
+  transferNotices?: ReactNode;
 }
 
 function formatCardLabel(pm: BillingPaymentMethod): string {
@@ -275,6 +279,8 @@ export function PaymentMethodsCard({
   onTransferOpenChange,
   hideTransfer = false,
   showTransferContact = false,
+  transferContactPrompt = null,
+  transferNotices = null,
 }: PaymentMethodsCardProps) {
   const copy = billingCopy.paymentMethods;
   const { hasPermission } = usePermissions();
@@ -407,6 +413,7 @@ export function PaymentMethodsCard({
     !hideTransfer && Boolean(transferDetails) && transferCollapsed;
   const showBody =
     showCardSection ||
+    Boolean(transferNotices) ||
     showManage ||
     showReadOnly ||
     transferVisible ||
@@ -496,6 +503,8 @@ export function PaymentMethodsCard({
             </>
           ) : null}
 
+          {transferNotices}
+
           {showManage ? (
             <Button
               type="button"
@@ -531,6 +540,7 @@ export function PaymentMethodsCard({
 
           {showTransferContact ? (
             <p className="text-[13px] leading-5 text-muted-foreground">
+              {transferContactPrompt ? `${transferContactPrompt} ` : null}
               <a
                 className="font-medium text-foreground underline underline-offset-4"
                 href={`mailto:${billingCopy.contact.email}`}

@@ -16,6 +16,7 @@ import type {
   BillingSubscription,
   BillingUsage,
   BillingBankTransfer,
+  BillingTransferNotices,
   SaasInvoicePayResult,
   SaasPaymentSyncResult,
 } from "../domain/entities";
@@ -33,6 +34,7 @@ import {
   mapBillingSubscription,
   mapBillingUsage,
   mapBillingBankTransfer,
+  mapBillingTransferNotices,
   mapPendingStamp,
   mapPendingStampConsultResult,
   mapSaasInvoicePayResult,
@@ -46,6 +48,7 @@ import {
   type ApiBillingSubscription,
   type ApiBillingUsage,
   type ApiBillingBankTransfer,
+  type ApiBillingTransferNotices,
   type ApiPendingStamp,
   type ApiPendingStampConsultResult,
   type ApiSaasInvoicePayResult,
@@ -129,6 +132,13 @@ export const billingApi = {
       ApiSingleResponse<ApiBillingBankTransfer>
     >(`${BASE}/bank-transfer`);
     return mapBillingBankTransfer(response.data);
+  },
+
+  getTransferNotices: async (): Promise<BillingTransferNotices> => {
+    const response = await apiClient.get<
+      ApiSingleResponse<ApiBillingTransferNotices>
+    >(`${BASE}/transfer-notices`);
+    return mapBillingTransferNotices(response.data);
   },
 
   listPaymentMethods: async (): Promise<BillingPaymentMethod[]> => {

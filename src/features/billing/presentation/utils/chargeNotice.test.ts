@@ -352,3 +352,76 @@ describe("resolveChargeNotice", () => {
     expect(changed.howYouPay.cardNote).toBeNull();
   });
 });
+
+describe("resolveChargeNotice · cargos en revisión", () => {
+  const NOTICE = { id: "n-1", status: "in_review" } as const;
+
+  it.each([
+    ["aviso en revisión", { transferNotice: NOTICE }],
+    [
+      "llegó otro monto",
+      { transferNotice: { id: "n-1", status: "other_amount" as const } },
+    ],
+    ["depósito en revisión", { paymentUnderReview: true }],
+  ])("%s: con tarjeta y sin collection no hay botón", (_label, over) => {
+    const result = resolveChargeNotice({
+      arrears: arrears([invoice({ ...over, collection: undefined })]),
+      canUpdate: true,
+    });
+    expect(result.rows[0]).toMatchObject({
+      action: "none",
+      underReview: true,
+      omitDueStatus: true,
+      showRail: false,
+    });
+    expect(result.banner).toBeNull();
+    expect(result.grace).toBe("short");
+  });
+
+  it("not_found: el botón vuelve", () => {
+    const result = resolveChargeNotice({
+      arrears: arrears([
+        invoice({ transferNotice: { id: "n-1", status: "not_found" } }),
+      ]),
+      canUpdate: true,
+    });
+    expect(result.rows[0]).toMatchObject({ action: "pay", underReview: false });
+  });
+
+  it("si otro cargo necesita la tarjeta, el mensaje nombra su mes", () => {
+    const result = resolveChargeNotice({
+      arrears: arrears([
+        invoice({
+          id: "inv-oct",
+          periodKey: "2026-10",
+          transferNotice: NOTICE,
+          collection: { ...COLLECTION_NONE, state: "new_card" },
+        }),
+        invoice({
+          collection: {
+            ...COLLECTION_NONE,
+            state: "retry",
+            nextAttemptAt: "2026-12-04T18:00:00.000Z",
+            attemptedAt: "2026-12-01T18:00:00.000Z",
+          },
+        }),
+      ]),
+      canUpdate: true,
+    });
+    expect(result.primaryInvoiceId).toBe("inv-1");
+    expect(result.banner?.title).toMatch(/noviembre 2026/i);
+    expect(result.banner?.title).not.toMatch(/octubre/i);
+    expect(result.rows.map((row) => row.action)).toEqual(["none", "pay"]);
+  });
+
+  it("todo en revisión y sin tarjeta: no manda a los datos bancarios", () => {
+    const result = resolveChargeNotice({
+      arrears: arrears([invoice({ transferNotice: NOTICE })], {
+        enabled: false,
+        hasSavedCard: false,
+      }),
+      canUpdate: true,
+    });
+    expect(result.transferFooter).toBe(false);
+  });
+});

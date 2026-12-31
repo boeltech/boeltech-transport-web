@@ -29,6 +29,7 @@ import {
   useBillingSubscription,
   useBillingUsage,
 } from "../../application/hooks/useBilling";
+import { useTransferNotices } from "../../application/hooks/useTransferNotices";
 import {
   usePaySaasInvoice,
   usePaymentMethods,
@@ -54,7 +55,9 @@ import {
   BillingStampsCard,
   BillingStatusNotice,
   PaymentMethodsCard,
+  TransferNoticeStatus,
 } from "../components";
+import type { BillingArrearsInvoice } from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
 import { confirmCardPayment } from "../utils/confirmCardPayment";
 import {
@@ -69,6 +72,13 @@ import {
 } from "../utils/billingNotice";
 import { computeStampUsagePercent } from "../utils/stampUsageThresholds";
 import { resolveAutoChargeChargedLabel } from "../utils/autoChargeChargedLabel";
+import {
+  earliestDueDate,
+  isChargeUnderReview,
+  payableInvoices,
+  resolveTransferNoticeViews,
+  sumAmountDueCents,
+} from "../utils/transferNotice";
 import {
   oldestOpenCharge,
   resolveTransferConcept,
@@ -155,9 +165,8 @@ function isServerFailure(error: unknown): boolean {
   return isApiError(error) && error.status >= 500;
 }
 
-function isCardUpdateCandidate(
-  invoice: { collection?: { state?: string; chargesOnCardUpdate?: boolean } | null },
-): boolean {
+function isCardUpdateCandidate(invoice: BillingArrearsInvoice): boolean {
+  if (isChargeUnderReview(invoice)) return false;
   const state = invoice.collection?.state;
   return (
     Boolean(invoice.collection?.chargesOnCardUpdate) &&
@@ -215,6 +224,8 @@ export function BillingSubscriptionPage() {
   const saasInvoices = useBillingSaasInvoices({ enabled: canReadBilling });
   const fiscalReceiver = useBillingFiscalReceiver({ enabled: canReadBilling });
   const bankTransfer = useBankTransfer({ enabled: canReadBilling });
+  const transferNotices = useTransferNotices({ enabled: canReadBilling });
+  const refetchTransferNotices = transferNotices.refetch;
   const paymentMethods = usePaymentMethods({
     enabled: canReadBilling && stripeConfigured,
   });
@@ -497,6 +508,7 @@ export function BillingSubscriptionPage() {
       if (!data) return;
       const open = data.invoices.find((invoice) => invoice.id === invoiceId);
       if (!open) return;
+      if (isChargeUnderReview(open)) return;
       const state = open.collection?.state;
       if (state === "confirming" || state === "authentication") return;
       const view = resolveChargeNotice({
@@ -586,6 +598,23 @@ export function BillingSubscriptionPage() {
           }
           return;
         }
+        const reviewMessage = isApiError(error)
+          ? error.code === "SAAS_CHARGE_TRANSFER_IN_REVIEW"
+            ? copy.arrears.payTransferInReview
+            : error.code === "SAAS_CHARGE_PAUSED"
+              ? copy.arrears.payUnderReview
+              : null
+          : null;
+        if (reviewMessage) {
+          forgetPaidWatch(invoiceId);
+          clearWait(invoiceId);
+          toastError(reviewMessage);
+          await Promise.all([rereadCharge(), refetchTransferNotices()]);
+          window.requestAnimationFrame(() => {
+            noticeRef.current?.focus();
+          });
+          return;
+        }
         const data = await rereadCharge();
         if (isApiError(error) && error.code === "SAAS_CARD_RAIL_NOT_ENABLED") {
           toastError(copy.arrears.payCardRailOff);
@@ -602,12 +631,17 @@ export function BillingSubscriptionPage() {
     },
     [
       announceChargeResult,
+      clearWait,
       copy.arrears.payCardRailOff,
       copy.arrears.payFailed,
+      copy.arrears.payTransferInReview,
+      copy.arrears.payUnderReview,
       copy.paymentMethods.gatewayUnavailable,
+      forgetPaidWatch,
       forgetStripeOk,
       payInvoice,
       persistStripeOk,
+      refetchTransferNotices,
       rememberPaidWatch,
       rereadCharge,
       runPaymentSync,
@@ -792,6 +826,11 @@ export function BillingSubscriptionPage() {
   useEffect(() => {
     for (const [id, wait] of [...waitsRef.current.entries()]) {
       const invoice = (arrearsData?.invoices ?? []).find((item) => item.id === id);
+      if (invoice && isChargeUnderReview(invoice)) {
+        clearWait(id);
+        forgetPaidWatch(id);
+        continue;
+      }
       if (wait.mode === "attempt") {
         if (
           wait.deadline != null &&
@@ -871,8 +910,17 @@ export function BillingSubscriptionPage() {
   const handleCardSaved = useCallback(async () => {
     setManageCardsOpen(false);
     const previous = arrears.data?.invoices ?? [];
-    const candidates = previous.filter(isCardUpdateCandidate);
     const result = await arrears.refetch();
+    /** Lo avisado mientras la pantalla estaba abierta tampoco se cobra. */
+    const underReviewIds = new Set(
+      (result.data?.invoices ?? [])
+        .filter(isChargeUnderReview)
+        .map((invoice) => invoice.id),
+    );
+    const candidates = previous.filter(
+      (invoice) =>
+        isCardUpdateCandidate(invoice) && !underReviewIds.has(invoice.id),
+    );
     if (candidates.length === 0) {
       toastSuccess(copy.paymentMethods.cardSaved);
       return;
@@ -1023,8 +1071,16 @@ export function BillingSubscriptionPage() {
 
   const withoutPlan = isWithoutPlanNotice(notice);
 
+  const openInvoices = arrearsData?.invoices ?? [];
+  const payable = payableInvoices(openInvoices);
+  const someUnderReview = payable.length < openInvoices.length;
+  const allUnderReview = someUnderReview && payable.length === 0;
   const graceDates = {
-    oldestDueDate: arrearsData?.oldestDueDate,
+    /** «Tu pago venció» no habla de un cargo que ya se avisó. */
+    oldestDueDate:
+      someUnderReview && !allUnderReview
+        ? earliestDueDate(payable)
+        : arrearsData?.oldestDueDate,
     currentPeriodStart: sub?.currentPeriodStart,
   };
   const graceDeadline = resolveTenantGraceDeadline(graceDates);
@@ -1080,21 +1136,43 @@ export function BillingSubscriptionPage() {
       chargeView?.banner?.kind === "bank",
   );
   const showBankDetails =
-    bankTransferReady && bankTransferSettled && !cardPaymentInFlight;
+    bankTransferReady &&
+    bankTransferSettled &&
+    !cardPaymentInFlight &&
+    !allUnderReview;
+  const noticeViews = resolveTransferNoticeViews({
+    invoices: openInvoices,
+    notices: transferNotices.data?.notices ?? [],
+    withCard: cardRailEnabled && Boolean(cardRail?.hasSavedCard),
+  });
+  /** Tarjeta sin servicio: la tarjeta de pagos solo lleva los avisos. */
+  const onlyNotices =
+    noticeViews.length > 0 &&
+    !outOfCardRail &&
+    !(cardRailEnabled && stripeConfigured);
   const showPaymentMethods =
     (cardRailEnabled && stripeConfigured) ||
-    (outOfCardRail && (hasOpenArrears || showBankDetails));
-  const oldestCharge = oldestOpenCharge(arrearsData?.invoices ?? []);
+    (outOfCardRail && (hasOpenArrears || showBankDetails)) ||
+    onlyNotices;
+  const oldestCharge = oldestOpenCharge(payable);
   const transferConcept = hasOpenArrears
     ? resolveTransferConcept(
-        arrearsData?.invoices ?? [],
+        payable,
         user?.tenant?.name ?? "",
       )
     : null;
   const transferSavedCard = Boolean(cardRail && !cardRail.enabled && cardRail.hasSavedCard);
   const howYouPayDescription = (() => {
+    if (onlyNotices) return "";
     if (cardPaymentInFlight) {
       return chargeView?.howYouPay.description;
+    }
+    if (outOfCardRail && allUnderReview) {
+      return copy.paymentMethods.descriptionTransferReview;
+    }
+    /** Todo en revisión: tampoco se ofrece pagar por transferencia. */
+    if (cardRailEnabled && allUnderReview) {
+      return copy.paymentMethods.descriptionConfirming;
     }
     if (outOfCardRail) {
       if (!bankTransferSettled) return "";
@@ -1119,24 +1197,41 @@ export function BillingSubscriptionPage() {
       enabled={canReadBilling}
       onGatewayUnavailable={() => setStripeGatewayDown(true)}
       description={howYouPayDescription}
-      hideCard={chargeView?.howYouPay.hideCard ?? outOfCardRail}
-      hideActions={chargeView?.howYouPay.hideActions ?? outOfCardRail}
+      hideCard={
+        onlyNotices || (chargeView?.howYouPay.hideCard ?? outOfCardRail)
+      }
+      hideActions={
+        onlyNotices || (chargeView?.howYouPay.hideActions ?? outOfCardRail)
+      }
       cardNote={chargeView?.howYouPay.cardNote}
       saveHint={chargeView?.howYouPay.saveHint}
       manageOpen={manageCardsOpen}
       onManageOpenChange={setManageCardsOpen}
       onCardSaved={handleCardSaved}
-      allowWithoutStripe={outOfCardRail}
-      hideTransfer={cardPaymentInFlight || !showBankDetails}
+      allowWithoutStripe={outOfCardRail || onlyNotices}
+      transferNotices={
+        noticeViews.length > 0 ? (
+          <TransferNoticeStatus views={noticeViews} />
+        ) : null
+      }
+      hideTransfer={cardPaymentInFlight || !showBankDetails || onlyNotices}
       transferDetails={
         showBankDetails && bankTransfer.data ? (
           <BankTransferDetails
             bankName={bankTransfer.data.bankName ?? ""}
             beneficiary={bankTransfer.data.beneficiary ?? ""}
             clabe={bankTransfer.data.clabe ?? ""}
-            amountCents={hasOpenArrears ? arrearsData?.totalOpenCents : null}
+            amountCents={
+              !hasOpenArrears
+                ? null
+                : someUnderReview
+                  ? sumAmountDueCents(payable)
+                  : arrearsData?.totalOpenCents
+            }
             concept={transferConcept}
-            chargeCount={arrearsData?.openCount ?? 0}
+            chargeCount={
+              someUnderReview ? payable.length : (arrearsData?.openCount ?? 0)
+            }
             receiptFolio={oldestCharge?.folio ?? null}
           />
         ) : null
@@ -1146,6 +1241,9 @@ export function BillingSubscriptionPage() {
       onTransferOpenChange={setTransferDetailsOpen}
       showTransferContact={
         outOfCardRail && bankTransferSettled && !showBankDetails && !cardPaymentInFlight
+      }
+      transferContactPrompt={
+        allUnderReview ? copy.transferNotice.problems : null
       }
     />
   ) : null;
@@ -1260,6 +1358,7 @@ export function BillingSubscriptionPage() {
                     transferDetailsReady={showBankDetails}
                     transferDetailsSettled={bankTransferSettled}
                     canOperate={!withoutPlan}
+                    transferNotices={transferNotices.data?.notices}
                   />
                   </div>
                 ) : null}

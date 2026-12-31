@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   mapBillingAccess,
   mapBillingArrears,
+  mapBillingTransferNotices,
   mapBillingEntitlements,
   mapBillingPaymentMethod,
   mapBillingSetupIntent,
@@ -713,5 +714,85 @@ describe("facturas ya enviadas, sin plan (HS-47)", () => {
       originalInvoice: null,
     });
     expect(() => mapPendingStampConsultResult({})).toThrow();
+  });
+});
+
+describe("avisos de transferencia", () => {
+  const INVOICE = {
+    id: "inv-1",
+    period_key: "2026-11",
+    status: "open",
+    total_cents: 259028,
+    amount_due_cents: 259028,
+    due_date: "2026-12-15T05:59:59.999Z",
+    days_overdue: 0,
+    issued_at: "2026-12-01T16:00:00.000Z",
+  };
+  const arrearsWith = (over: object) =>
+    mapBillingArrears({
+      currency: "MXN",
+      open_count: 1,
+      total_open_cents: 259028,
+      oldest_due_date: INVOICE.due_date,
+      max_days_overdue: 0,
+      invoices: [{ ...INVOICE, ...over }],
+    }).invoices[0];
+
+  it("cada cargo trae su aviso y si hay un depósito en revisión", () => {
+    expect(
+      arrearsWith({
+        transfer_notice: { id: "n-1", status: "in_review" },
+        payment_under_review: true,
+      }),
+    ).toMatchObject({
+      transferNotice: { id: "n-1", status: "in_review" },
+      paymentUnderReview: true,
+    });
+  });
+
+  it("con la API anterior o un estado desconocido, el cargo queda como hoy", () => {
+    const today = { transferNotice: null, paymentUnderReview: false };
+    expect(arrearsWith({})).toMatchObject(today);
+    expect(
+      arrearsWith({ transfer_notice: { id: "n-1", status: "applied" } }),
+    ).toMatchObject(today);
+  });
+
+  it("la lista conserva los avisos vivos aunque no se pueda avisar", () => {
+    const base = {
+      id: "n-1",
+      total_cents: 518056,
+      paid_on: "2026-12-09",
+      tracking_key: null,
+      reported_by_name: "Rosa Alcántara",
+      reported_at: "2026-12-10T16:00:00.000Z",
+    };
+    expect(
+      mapBillingTransferNotices({
+        enabled: false,
+        notices: [
+          {
+            ...base,
+            status: "in_review",
+            file: { name: "comprobante.pdf", size: 1024 },
+          },
+          { ...base, id: "n-2", status: "withdrawn", file: null },
+        ],
+      }),
+    ).toEqual({
+      enabled: false,
+      notices: [
+        {
+          id: "n-1",
+          status: "in_review",
+          totalCents: 518056,
+          paidOn: "2026-12-09",
+          trackingKey: null,
+          fileName: "comprobante.pdf",
+          reportedByName: "Rosa Alcántara",
+          reportedAt: "2026-12-10T16:00:00.000Z",
+        },
+      ],
+    });
   });
 });

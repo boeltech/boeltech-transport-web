@@ -24,7 +24,10 @@ import {
 } from "@shared/ui/table";
 import { cn } from "@shared/lib/utils/cn";
 import { formatDate } from "@shared/utils/dateUtils";
-import type { BillingArrears } from "../../domain/entities";
+import type {
+  BillingArrears,
+  BillingTransferNotice,
+} from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
 import {
   formatBillingPeriodKeyLong,
@@ -37,6 +40,7 @@ import {
   type ChargeNoticeOverlay,
   type ChargeRowView,
 } from "../utils/chargeNotice";
+import { resolveTransferReviewLines } from "../utils/transferNotice";
 import { SaasCfdiDocumentDownloads } from "./SaasCfdiDocumentDownloads";
 
 interface BillingArrearsCardProps {
@@ -60,7 +64,11 @@ interface BillingArrearsCardProps {
   transferDetailsSettled?: boolean;
   /** Falso con el plan cancelado, en pausa o sin plan: no se dice que puede facturar. */
   canOperate?: boolean;
+  /** Detalle de los avisos. Sin él, el renglón sigue «En revisión». */
+  transferNotices?: readonly BillingTransferNotice[];
 }
+
+const NO_NOTICES: readonly BillingTransferNotice[] = [];
 
 const HEAD_CLASS =
   "h-9 whitespace-nowrap bg-muted px-2 text-xs first:pl-2";
@@ -159,6 +167,7 @@ function invoiceFacts({
     dateLabel,
     duePrefix,
     statusLine,
+    underReview: row?.underReview ?? false,
     facturaLabel,
     seriesFolio,
     showSeries,
@@ -170,13 +179,20 @@ function DueBlock({
   duePrefix,
   dateLabel,
   statusLine,
+  underReview,
   stacked = false,
 }: {
   duePrefix: string | null;
   dateLabel: string | null;
   statusLine: string | null;
+  underReview: boolean;
   stacked?: boolean;
 }) {
+  const reviewBadge = underReview ? (
+    <Badge tone="soft" variant="info" className="whitespace-nowrap">
+      {billingCopy.transferNotice.badge}
+    </Badge>
+  ) : null;
   if (duePrefix && dateLabel) {
     return (
       <div className="space-y-0.5">
@@ -193,10 +209,11 @@ function DueBlock({
         {statusLine ? (
           <p className="text-xs text-muted-foreground">{statusLine}</p>
         ) : null}
+        {reviewBadge ? <div className="pt-0.5">{reviewBadge}</div> : null}
       </div>
     );
   }
-  return statusLine;
+  return reviewBadge ?? statusLine;
 }
 
 function GraceLine({
@@ -291,6 +308,7 @@ export function BillingArrearsCard({
   transferDetailsReady = false,
   transferDetailsSettled = true,
   canOperate = true,
+  transferNotices = NO_NOTICES,
 }: BillingArrearsCardProps) {
   const copy = billingCopy.arrears;
   const { ref: layoutRef, narrow } = useBillingPlanNarrow();
@@ -301,6 +319,14 @@ export function BillingArrearsCard({
     arrears: data,
     canUpdate,
     overlay,
+  });
+  const review = resolveTransferReviewLines({
+    invoices: data.invoices,
+    notices: transferNotices,
+    canPayRest:
+      resolved.grace === "full" &&
+      resolved.transferFooter &&
+      transferDetailsReady,
   });
   const busy = Boolean(activePayingId) || overlay?.bankOpen === true;
 
@@ -451,6 +477,7 @@ export function BillingArrearsCard({
                               duePrefix={facts.duePrefix}
                               dateLabel={facts.dateLabel}
                               statusLine={facts.statusLine}
+                              underReview={facts.underReview}
                             />
                           </TableCell>
                           <TableCell className={CELL_CLASS}>
@@ -523,6 +550,7 @@ export function BillingArrearsCard({
                         duePrefix={facts.duePrefix}
                         dateLabel={facts.dateLabel}
                         statusLine={facts.statusLine}
+                        underReview={facts.underReview}
                         stacked
                       />
                       <FacturaBlock
@@ -551,7 +579,39 @@ export function BillingArrearsCard({
               ) : null}
             </div>
 
-            {resolved.transferFooter && transferDetailsReady ? (
+            {review.lines.length > 0 ? (
+              <div
+                ref={resolved.banner ? undefined : noticeRef}
+                tabIndex={-1}
+                className="space-y-1.5 text-sm outline-none"
+                data-testid="billing-transfer-review"
+              >
+                {review.lines.map((line) => (
+                  <p key={line.key}>
+                    {line.before}
+                    {line.amount ? (
+                      <span className="font-mono">{line.amount}</span>
+                    ) : null}
+                    {line.between}
+                    <strong className="font-semibold">{line.strong}</strong>
+                    {line.after}
+                    {line.contact ? (
+                      <>
+                        <a
+                          className="font-medium underline underline-offset-4"
+                          href={`mailto:${billingCopy.contact.email}`}
+                        >
+                          {billingCopy.transferNotice.line.contact}
+                        </a>
+                        .
+                      </>
+                    ) : null}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+
+            {resolved.transferFooter && transferDetailsReady && !review.payRest ? (
               <p className="text-sm">
                 {copy.transferWithDataBefore}
                 <a

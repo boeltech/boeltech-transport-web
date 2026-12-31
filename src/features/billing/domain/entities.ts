@@ -193,6 +193,34 @@ export interface BillingCardRail {
   hasSavedCard: boolean;
 }
 
+/** Avisos de transferencia sin resolver. */
+export type BillingTransferNoticeStatus =
+  | "in_review"
+  | "not_found"
+  | "other_amount";
+
+export interface BillingTransferNoticeRef {
+  id: string;
+  status: BillingTransferNoticeStatus;
+}
+
+/** Aviso de transferencia (GET /billing/transfer-notices). */
+export interface BillingTransferNotice extends BillingTransferNoticeRef {
+  totalCents: number;
+  /** AAAA-MM-DD */
+  paidOn: string;
+  trackingKey: string | null;
+  fileName: string | null;
+  reportedByName: string;
+  reportedAt: string;
+}
+
+export interface BillingTransferNotices {
+  /** Se pueden enviar avisos nuevos. Los vivos llegan aunque sea falso. */
+  enabled: boolean;
+  notices: BillingTransferNotice[];
+}
+
 /** Cargo SaaS open del ledger AR (GET /billing/arrears). */
 export interface BillingArrearsInvoice {
   id: string;
@@ -207,6 +235,10 @@ export interface BillingArrearsInvoice {
   folio?: string | null;
   cfdi?: import("@shared/saas-cfdi").SaasCfdiTenantAddon | null;
   collection?: BillingCollection | null;
+  /** Aviso de transferencia sin resolver. Ausente en backends viejos. */
+  transferNotice?: BillingTransferNoticeRef | null;
+  /** Boeltech revisa un depósito de este cargo: no se cobra a la tarjeta. */
+  paymentUnderReview?: boolean;
 }
 
 export interface BillingArrears {
@@ -388,5 +420,6 @@ export const billingQueryKeys = {
   saasInvoices: () => [...billingQueryKeys.all, "saas-invoices"] as const,
   fiscalReceiver: () => [...billingQueryKeys.all, "fiscal-receiver"] as const,
   bankTransfer: () => [...billingQueryKeys.all, "bank-transfer"] as const,
+  transferNotices: () => [...billingQueryKeys.all, "transfer-notices"] as const,
   pendingStamps: () => [...billingQueryKeys.all, "pending-stamps"] as const,
 };
