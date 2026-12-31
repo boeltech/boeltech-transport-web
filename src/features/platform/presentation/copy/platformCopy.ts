@@ -1557,6 +1557,133 @@ export const platformCopy = {
       closed: (date: string, uuid: string) =>
         `Esta factura se cerró sin timbrar el ${date}. El cobro se facturó a mano con el folio fiscal ${uuid}. Si hay una devolución, la nota de crédito la hace tu contador.`,
     },
+    /**
+     * Textos temporales mientras «Cerrar sin timbrar» no cubra este caso. Al publicarlo se
+     * cambian por los definitivos, ya aprobados (software-factory, pedido
+     * 2026-12-21-facturas-saas-boeltech, textos-hs83-liberar-temporales.md):
+     * - otherInvoiceStep (B3): ¿Ya hay otra factura vigente y correcta de este cobro? No timbres esta: usa «Cerrar sin timbrar» con el folio fiscal de la otra.
+     * - readOnly (B7): Puedes reunir el acuse y la búsqueda en el SAT. Liberar o cerrar lo hace el propietario de la plataforma.
+     * - releaseHint (B11): Elige según lo que viste en el SAT.
+     * - substitutedReason (D1): No se puede liberar: el acuse dice que otra factura sustituye a la anterior. Búscala con ese folio. Si es de este cobro y está bien, usa «Cerrar sin timbrar». Si no, consulta a tu contador.
+     * - otherActive (D4): No se puede liberar: quedarían dos facturas del mismo cobro. Si la otra está bien, usa «Cerrar sin timbrar». Si tiene un error, consulta a tu contador.
+     * - rfcChanged (F4): El RFC de la cuenta no es el de la factura anterior, así que esta no se puede liberar. Si el de la cuenta está mal, corrígelo primero. Si el correcto es el nuevo, tu contador hace la factura a mano, con relación 04 a la anterior, y después usas «Cerrar sin timbrar».
+     */
+    heldCfdi: {
+      otherInvoiceStep:
+        "¿Ya hay otra factura vigente y correcta de este cobro? No timbres esta: déjala detenida, guarda el folio fiscal de la otra y atiende el cobro a mano con tu contador. Si la otra es a crédito, cada pago lleva un complemento hecho a mano, a más tardar el día 5 del mes siguiente al pago. La consola no te avisará.",
+      readOnly:
+        "Puedes reunir el acuse y la búsqueda en el SAT. Liberar lo hace el propietario de la plataforma.",
+      releaseHint:
+        "Libérala solo si se cumple el paso 2.",
+      substitutedReason:
+        "No se puede liberar: el acuse dice que otra factura sustituye a la anterior. Búscala con ese folio. Esta sigue detenida: atiende el cobro a mano con tu contador.",
+      otherActive:
+        "No se puede liberar: quedarían dos facturas del mismo cobro. Esta sigue detenida: atiende el cobro a mano con tu contador.",
+      rfcChanged:
+        "El RFC de la cuenta no es el de la factura anterior, así que esta no se puede liberar. Si el de la cuenta está mal, corrígelo primero. Si el correcto es el nuevo, tu contador hace la factura a mano, con relación 04 a la anterior, y esta sigue detenida. Si esa factura es a crédito, cada pago lleva un complemento hecho a mano, a más tardar el día 5 del mes siguiente al pago. La consola no te avisará.",
+    },
+    releaseCfdi: {
+      heldTitle: "Factura detenida",
+      nextLabel: "Qué sigue",
+      releaseStep:
+        "¿No hay otra, ni vigente ni cancelada, la anterior se canceló con motivo 02 o 03 y el servicio sí se dio? Usa «Liberar para timbrar».",
+      otherCaseStep: "¿Es otro caso o no sabes el motivo? Déjala detenida y consulta a tu contador.",
+      reasonSource:
+        "El motivo está en el acuse de la solicitud de cancelación. Lo descarga el emisor en el Portal del SAT.",
+      replaces: "Sustituye a",
+      replacesValue: (seriesFolio: string) => `${seriesFolio} · cancelada`,
+      summary: (folio: string | null, chargeStatus: string | null) =>
+        [folio ? `cobro ${folio}` : null, chargeStatus].filter(Boolean).join(", "),
+      charge: { paid: "pagado", unpaid: "por cobrar" },
+      releasedToday: (name: string, time: string) =>
+        `La liberó ${name} hoy a las ${time}. Está en cola de timbrado. Si hoy no se timbra, se detiene otra vez.`,
+      expired: (date: string) =>
+        `La liberación del ${date} venció sin que se timbrara. Alguien pudo hacer otra factura mientras tanto: repite la búsqueda en el Portal del SAT antes de liberarla de nuevo.`,
+      submit: "Liberar para timbrar",
+      submitting: "Liberando…",
+      cancel: "Cancelar",
+      title: (folio: string | null) =>
+        folio ? `Liberar la factura del cobro ${folio}` : "Liberar la factura del cobro",
+      intro:
+        "Libérala solo si confirmaste que no hay otra factura de este cobro, ni vigente ni cancelada. Si ya hay una vigente, quedarían dos.",
+      changesLabel: "Qué cambia",
+      changes: [
+        "La factura vuelve a la cola de timbrado y saldrá ligada a la anterior, ya cancelada.",
+        "La liberación vale solo hoy, hasta las 23:59 del centro de México. Si hoy no se timbra, tendrás que confirmarlo de nuevo.",
+      ],
+      keepsLabel: "Qué no cambia",
+      keeps: ["El cobro, su monto y sus pagos."],
+      previewLabel: "Con qué datos saldría",
+      paymentMethod: { PUE: "de contado", PPD: "a crédito" },
+      /** El cobro ya se devolvió completo: según si las notas de crédito salen solas o falta alguna. */
+      fullRefund: {
+        queued: (registeredOn: string) =>
+          `Este cobro se devolvió completo; la devolución se registró el ${registeredOn}. Libera solo si el servicio se dio y la devolución fue un descuento: saldrá la factura por el total y después la nota de crédito por lo devuelto. Si el servicio no se dio o el cliente aún debe el cobro, no la liberes: consulta a tu contador.`,
+        missing: (registeredOn: string) =>
+          `Este cobro se devolvió completo; la devolución se registró el ${registeredOn}. Libera solo si el servicio se dio y la devolución fue un descuento: saldrá la factura por el total, pero la consola no hará la nota de crédito de todo o parte de lo devuelto. En cuanto se timbre, pide a tu contador que haga a mano la que falte, ese mismo día. Si el servicio no se dio o el cliente aún debe el cobro, no la liberes: consulta a tu contador.`,
+      },
+      yearCrossing: (source: "original" | "payment", year: number, issueYear: number) =>
+        `Esta factura cruza de año: ${source === "original" ? "la anterior" : "el pago"} es de ${year} y esta saldría con fecha de ${issueYear}. Avisa a quien presenta tus declaraciones y al cliente: puede afectar su deducción.`,
+      irreversibleTitle: "Una vez timbrada, no se puede deshacer aquí",
+      irreversibleText: "Una factura timbrada solo se quita cancelándola ante el SAT.",
+      reason: "¿Con qué motivo se canceló la anterior?",
+      reasonHelp: "Está en el acuse de la solicitud de cancelación.",
+      reasons: [
+        { value: "01", label: "01 · con errores, sustituida por otra factura" },
+        { value: "02", label: "02 · con errores, sin otra factura que la sustituya" },
+        { value: "03", label: "03 · no se llevó a cabo la operación" },
+        { value: "04", label: "04 · factura global" },
+        { value: "unknown", label: "No lo sé" },
+      ],
+      reasonError: "Elige el motivo que dice el acuse.",
+      ackRef: "Dónde guardaste el acuse",
+      ackRefHelp: "Nombre del archivo o carpeta. Aquí no se sube.",
+      ackRefError: "Escribe dónde guardaste el acuse, de 5 a 200 caracteres.",
+      search: "¿Qué salió hoy en la búsqueda del Portal del SAT?",
+      searchHelp:
+        "El emisor busca las facturas emitidas al cliente desde la fecha de la anterior hasta hoy. Incluye las canceladas; no cuentes la anterior. Si cambió el RFC, busca con los dos.",
+      searchResults: [
+        { value: "none", label: "No hay otra factura de este cobro, ni vigente ni cancelada" },
+        { value: "other_active", label: "Hay otra, y está vigente" },
+        { value: "other_cancelled", label: "Hay otra, y está cancelada" },
+      ],
+      searchError: "Elige qué salió en la búsqueda.",
+      searchRef: "Dónde guardaste la captura de la búsqueda",
+      searchRefHelp: "Debe mostrar la fecha de hoy.",
+      searchRefError: "Escribe dónde guardaste la captura, de 5 a 200 caracteres.",
+      proof: "Qué comprueba que el servicio sí se dio",
+      proofHelp: "Por ejemplo, el uso de la cuenta en ese mes.",
+      proofError: "Escribe qué comprueba el servicio, de 10 a 500 caracteres.",
+      noOtherInProgress: "Nadie está por hacer otra factura a mano. Lo confirmé con el emisor y su contador.",
+      serviceGiven: "El servicio se dio y el cobro sigue activo.",
+      dataCorrect: "Los datos del cliente, el importe y la forma de pago son correctos hoy.",
+      accountantNotified: "Ya avisé al contador que se usó el motivo 03 aunque el servicio sí se dio.",
+      confirmError: "Confirma este punto para liberar la factura.",
+      serviceGivenError:
+        "Confírmalo para liberar. Si el servicio no se dio, no la liberes: anula el cobro con el motivo de servicio no dado. Si ya está pagado, consulta a tu contador.",
+      globalReason:
+        "No se puede liberar: el motivo 04 es para facturas globales y no debería aparecer aquí. Consulta a tu contador.",
+      unknownReason:
+        "Sin el motivo no se puede liberar. Pide al emisor el acuse de la solicitud de cancelación.",
+      otherCancelled:
+        "No se puede liberar: la nueva tendría que indicar que sustituye a esa otra factura, y esta indica la anterior. Consulta a tu contador.",
+      success: { title: "Factura liberada por hoy", description: "Quedó en cola de timbrado. Si hoy no se timbra, tendrás que confirmarlo de nuevo." },
+      errors: {
+        notHeld:
+          "Esta factura ya no está detenida por este motivo. Actualiza la página y revisa su estado.",
+        originalNotCancelled:
+          "El SAT todavía no muestra cancelada la factura anterior, así que esta no se puede liberar.",
+        stampUnconfirmed: "Falta confirmar si esta factura se timbró. No se puede liberar hasta saberlo.",
+        chargeInactive: "Este cobro ya no está activo. Su factura no se puede liberar.",
+        reasonNotAllowed: "Solo se puede liberar si la anterior se canceló con motivo 02 o 03.",
+        missingData: "Faltan datos para liberar la factura. Revisa los campos.",
+        alreadyReleased: "Esta factura ya se liberó hoy y está en cola de timbrado.",
+        dayChanged: "Ya es otro día. Repite la búsqueda en el Portal del SAT y confirma de nuevo.",
+        ownerOnly: "Solo el propietario de la plataforma puede liberar esta factura.",
+        accountNotEnabled:
+          "La emisión no está activa para esta cuenta, así que la factura no saldría hoy. Actívala antes de liberarla.",
+      },
+    },
   },
   roles: {
     platform_owner: "Propietario plataforma",

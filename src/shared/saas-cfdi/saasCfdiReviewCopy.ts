@@ -94,7 +94,7 @@ export function saasCfdiReviewText(
     case "fix_receiver_rfc":
       return "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo; se timbra sola únicamente si la factura anterior sigue vigente en el SAT. Si el equivocado era el anterior y el cobro ya está pagado, tu contador cancela la original con motivo 02, espera a que el SAT la muestre cancelada y emite la nueva a mano, con relación 04 a la original. Después, cierra esta sin timbrarla; no cambies el RFC antes de cerrarla. Si el cliente cambió de RFC, la factura anterior era correcta y sigue vigente en el SAT, vuelve a poner el RFC anterior hasta que se cancele. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.";
     case "held_original_cancelled":
-      return "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir.";
+      return "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Antes de seguir, revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro.";
     case "fix_receiver":
       return "El SAT rechazó los datos fiscales del cliente. Corrígelos y después reintenta.";
     case "fix_emitter":
@@ -134,9 +134,19 @@ const HOLD_TEXT: Record<SaasCfdiHoldReason, string> = {
     "Este cobro es anterior al inicio de facturación de la cuenta. El comprobante queda en espera y no sale solo.",
 };
 
+const HOLD_TEXT_ORIGINAL_CANCELLED: Record<SaasCfdiHoldReason, string> = {
+  account_not_enabled: "La facturación de esta cuenta no está activada.",
+  before_account_start: "Este cobro es anterior al inicio de facturación de la cuenta.",
+};
+
 /** Comprobante retenido (hoja de la factura); `null` si no lo está. */
-export function saasCfdiHoldText(reason: SaasCfdiHoldReason | null | undefined): string | null {
-  return reason ? HOLD_TEXT[reason] : null;
+export function saasCfdiHoldText(
+  reason: SaasCfdiHoldReason | null | undefined,
+  /** Sustituta con la original cancelada: al activarse no sale sola, se detiene. */
+  originalCancelled = false,
+): string | null {
+  if (!reason) return null;
+  return (originalCancelled ? HOLD_TEXT_ORIGINAL_CANCELLED : HOLD_TEXT)[reason];
 }
 
 const HOLD_REASON: Record<SaasCfdiHoldReason, string> = {

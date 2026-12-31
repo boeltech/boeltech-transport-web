@@ -7,6 +7,7 @@ import { formatCollectionsDate } from "./opsCollectionsCopy";
 import { formatTime24h } from "@shared/utils/dateUtils";
 import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
 import { opsFichasCopy } from "./opsFichasCopy";
+import { platformCopy } from "../copy/platformCopy";
 import "./opsTokens.css";
 
 const ATTEMPT_A = "2026-12-14T16:10:00.000Z";
@@ -65,6 +66,7 @@ vi.mock("../../application/hooks/usePlatformSaasCfdi", () => ({
   useResendPlatformSaasCfdi: () => ({ mutate: mocks.resendMutate, isPending: false }),
   useRequestPlatformFiscalReceiver: () => ({ mutate: vi.fn(), isPending: false }),
   useClosePlatformSaasCfdiExternally: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useReleasePlatformSaasCfdi: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 vi.mock("../../application/hooks/usePlatformAccounts", () => ({
@@ -743,6 +745,295 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
     });
   });
 
+  describe("detenida con la anterior cancelada", () => {
+    const texts = platformCopy.ar.heldCfdi;
+    const B1 =
+      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Antes de seguir, revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro.";
+    const HELD_ERROR = { kind: "config", code: "ORIGINAL_CANCELLED_UNCONFIRMED", message: "x" };
+    const held = (over: Record<string, unknown> = {}) =>
+      doc({
+        reviewKind: "stamp",
+        series: null,
+        folio: null,
+        paymentMethodSat: "PPD",
+        paymentFormSat: "99",
+        lastError: HELD_ERROR,
+        totalCents: 719200,
+        charge: { folio: "C-1", status: "open" },
+        canCloseExternal: false,
+        canRelease: true,
+        releaseBlockedCode: null,
+        release: null,
+        releasePreview: {
+          legalName: "EJEMPLO DEL CENTRO",
+          rfc: "TEC000000XX1",
+          totalCents: 719200,
+          paymentMethod: "PPD",
+          yearCrossing: null,
+        },
+        original: { series: "TLX", folio: 2041, cancelled: true },
+        ...over,
+      });
+    const footer = () => document.querySelector<HTMLElement>(".ops-sheet-footer");
+    const footerButtons = () =>
+      within(footer()!)
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+    const releaseButton = () => screen.getByRole("button", { name: "Liberar para timbrar" });
+
+    beforeEach(() => {
+      mocks.role = "platform_owner";
+    });
+
+    it("propietario: por qué, los tres pasos, a cuál sustituye y un botón a todo el ancho", () => {
+      show([held()]);
+      const sheet = screen.getByRole("dialog", { name: "Factura del cobro" });
+      expect(sheet).toHaveAccessibleDescription(
+        /^EJEMPLO DEL CENTRO · cobro C-1, por cobrar · \$7,192\.00/,
+      );
+      expect(screen.getByText("Factura detenida")).toBeInTheDocument();
+      expect(screen.getByText(B1)).toBeInTheDocument();
+      expect(screen.getAllByRole("listitem").map((step) => step.textContent)).toEqual([
+        texts.otherInvoiceStep,
+        "¿No hay otra, ni vigente ni cancelada, la anterior se canceló con motivo 02 o 03 y el servicio sí se dio? Usa «Liberar para timbrar».",
+        "¿Es otro caso o no sabes el motivo? Déjala detenida y consulta a tu contador.",
+      ]);
+      expect(
+        screen.getByText("Liberar para timbrar", { selector: "li strong" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "El motivo está en el acuse de la solicitud de cancelación. Lo descarga el emisor en el Portal del SAT.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Sustituye a").nextElementSibling).toHaveTextContent(
+        /^TLX\D?2041 · cancelada$/,
+      );
+      expect(screen.queryByText(/^(Serie y folio|UUID|Emitida)$/)).toBeNull();
+      expect(screen.getByText(texts.releaseHint)).toBeInTheDocument();
+      expect(footerButtons()).toEqual(["Liberar para timbrar"]);
+      expect(releaseButton().parentElement).not.toHaveClass("sm:grid-cols-2");
+      expect(screen.queryByText(/venció|Solo lectura|^Detalle$/)).toBeNull();
+    });
+
+    it("con un complemento detenido por datos distintos: cada uno con su motivo y sus botones", () => {
+      const complement = doc({
+        id: "rep-1",
+        kind: "P",
+        lastError: { kind: "config", code: "COMPLEMENT_RECEIVER_DATA_DIFFERS", message: "x" },
+      });
+      show([held(), complement]);
+      const row = within(screen.getByTestId("ops-saas-cfdi-related-rep-1"));
+      expect(row.getByText(/No registres el pago otra vez\./)).toBeInTheDocument();
+      expect(row.getAllByRole("button").map((button) => button.textContent)).toEqual([
+        "Corregir receptor",
+        "Reencolar timbrado",
+      ]);
+      expect(row.queryByText(B1)).toBeNull();
+      expect(screen.getByText(B1)).toBeInTheDocument();
+      expect(screen.getAllByText(/No registres el pago otra vez\./)).toHaveLength(1);
+      expect(footerButtons()).toEqual(["Liberar para timbrar"]);
+      expect(screen.getAllByRole("button", { name: /Liberar/ })).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: /Reencolar/ })).toHaveLength(1);
+    });
+
+    it("con los dos permisos: dos botones, primero «Cerrar sin timbrar»", () => {
+      show([held({ canCloseExternal: true })]);
+      expect(footerButtons()).toEqual(["Cerrar sin timbrar", "Liberar para timbrar"]);
+      expect(releaseButton().parentElement).toHaveClass("sm:grid-cols-2");
+    });
+
+    it("con el cobro pagado, el subtítulo lo dice", () => {
+      show([held({ charge: { folio: "C-1", status: "paid" } })]);
+      expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/cobro C-1, pagado ·/);
+    });
+
+    it("soporte: los mismos pasos y «Solo lectura», sin pie", () => {
+      mocks.role = "platform_support";
+      show([held({ canCloseExternal: true })]);
+      expect(screen.getAllByRole("listitem")).toHaveLength(3);
+      expect(screen.getByText("Solo lectura").parentElement).toHaveTextContent(texts.readOnly);
+      expect(screen.queryByText(texts.releaseHint)).toBeNull();
+      expect(footer()).toBeNull();
+      expect(screen.queryByRole("button", { name: /timbrar/ })).toBeNull();
+    });
+
+    it("liberación vencida: avisa y se puede liberar otra vez", () => {
+      const releasedAt = "2026-11-17T18:00:00.000Z";
+      show([held({ release: { status: "expired", releasedAt, releasedByName: "Ana" } })]);
+      expect(
+        screen.getByText(
+          "La liberación del 17 nov 2026 venció sin que se timbrara. Alguien pudo hacer otra factura mientras tanto: repite la búsqueda en el Portal del SAT antes de liberarla de nuevo.",
+        ),
+      ).toBeInTheDocument();
+      expect(footerButtons()).toEqual(["Liberar para timbrar"]);
+    });
+
+    it("abre la hoja de liberar encima, sin sugerir motivo, y al volver el foco queda en la factura", async () => {
+      const user = userEvent.setup();
+      show([held({ cancellation: { reasonSat: "02", requests: [], substitute: null } })]);
+      await user.click(releaseButton());
+      const sheet = screen.getByRole("dialog", { name: "Liberar la factura del cobro C-1" });
+      expect(within(sheet).getByText("Con qué datos saldría").parentElement).toHaveTextContent(
+        "EJEMPLO DEL CENTRO · TEC000000XX1 · $7,192.00 · a crédito",
+      );
+      for (const radio of within(sheet).getAllByRole("radio")) expect(radio).not.toBeChecked();
+      expect(screen.getByTestId("ops-saas-cfdi-sheet")).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByTestId("ops-release-sheet")).toBeNull();
+      await vi.waitFor(() => expect(screen.getByTestId("ops-saas-cfdi-sheet")).toHaveFocus());
+    });
+
+    it("si hoy algo la impide, la hoja de liberar lo dice al abrir", async () => {
+      const user = userEvent.setup();
+      show([held({ releaseBlockedCode: "SAAS_CFDI_RELEASE_RFC_CHANGED" })]);
+      await user.click(releaseButton());
+      const sheet = within(screen.getByTestId("ops-release-sheet"));
+      expect(sheet.getByText(texts.rfcChanged)).toBeInTheDocument();
+      expect(sheet.getByRole("button", { name: "Liberar para timbrar" })).toBeDisabled();
+    });
+
+    it("API anterior: el motivo y el pie de siempre, sin pasos ni botón", () => {
+      show([doc({ reviewKind: "stamp", lastError: HELD_ERROR })]);
+      expect(screen.getByText(B1)).toBeInTheDocument();
+      expect(screen.getByText("Serie y folio")).toBeInTheDocument();
+      expect(screen.queryByText(/^(Factura detenida|Qué sigue|Sustituye a)$/)).toBeNull();
+      expect(screen.queryByText(texts.releaseHint)).toBeNull();
+      expect(footerButtons()).toEqual(["Cerrar"]);
+    });
+
+    it("detenida por RFC con el cobro pagado: conserva su texto y «Cerrar sin timbrar»", () => {
+      show([
+        held({
+          lastError: { kind: "config", code: "RECEIVER_RFC_CHANGED", message: "x" },
+          charge: { folio: "C-1", status: "paid" },
+          canCloseExternal: true,
+          canRelease: false,
+          releasePreview: null,
+        }),
+      ]);
+      expect(
+        screen.getByText(/^Esta factura sustituye a otra .* y el cobro ya está pagado, /),
+      ).toBeInTheDocument();
+      expect(footerButtons()).toEqual(["Cerrar sin timbrar", "Corregir receptor"]);
+      expect(screen.queryByText(/Liberar para timbrar|^Sustituye a$/)).toBeNull();
+    });
+
+    describe("liberada hoy", () => {
+      const C22 =
+        "La liberó Andrea Solís hoy a las 10:32. Está en cola de timbrado. Si hoy no se timbra, se detiene otra vez.";
+      const releasedAt = "2026-11-18T16:32:00.000Z";
+      const released = (over: Record<string, unknown> = {}) =>
+        held({
+          status: "pending",
+          statusView: "emitting",
+          reviewKind: null,
+          lastError: null,
+          canRelease: false,
+          releasePreview: null,
+          release: { status: "active", releasedAt, releasedByName: "Andrea Solís" },
+          ...over,
+        });
+
+      it.each(["platform_owner", "platform_support"])(
+        "%s: quién y a qué hora, sin repetir la cola",
+        (role) => {
+          mocks.role = role;
+          show([released()]);
+          expect(screen.getByText(C22)).toBeInTheDocument();
+          expect(screen.queryByText("En cola de timbrado.")).toBeNull();
+          expect(screen.queryByRole("button", { name: "Liberar para timbrar" })).toBeNull();
+        },
+      );
+
+      it.each([
+        [
+          "ORIGINAL_SAT_UNCONFIRMED",
+          "El SAT no confirmó el estado de la factura anterior. Esta sigue en espera; volveremos a consultar en cerca de una hora.",
+        ],
+        [
+          "ORIGINAL_CANCEL_IN_PROCESS",
+          "La factura anterior tiene una cancelación en proceso en el SAT. Esta espera hasta saber si se cancela.",
+        ],
+      ])("si espera al SAT (%s): quién la liberó y, debajo, qué espera", (code, text) => {
+        const lastError = { kind: "transport", code, message: "x" };
+        show([released({ originalCheckMinutes: 60, lastError })]);
+        expect(screen.getByText(C22).nextElementSibling).toHaveTextContent(text);
+      });
+
+      it.each(["pending", "retry_wait"])("enviada sin confirmar (%s): solo dice eso", (status) => {
+        const code = "SAAS_CFDI_STAMP_UNCONFIRMED";
+        show([released({ status, lastError: { kind: "transport", code, message: "x" } })]);
+        expect(
+          screen.getByText(
+            "El PAC no confirmó si la factura quedó timbrada. Se le vuelve a preguntar cada hora; no se timbra otra vez hasta saberlo.",
+          ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/La liberó/)).toBeNull();
+      });
+
+      describe.each([
+        [
+          "account_not_enabled",
+          "La facturación de esta cuenta no está activada.",
+          " El comprobante queda en espera y sale solo cuando se active.",
+        ],
+        [
+          "before_account_start",
+          "Este cobro es anterior al inicio de facturación de la cuenta.",
+          " El comprobante queda en espera y no sale solo.",
+        ],
+      ])("con la emisión apagada (%s)", (holdReason, first, rest) => {
+        it("liberada hoy: debajo, solo la primera frase", () => {
+          show([released({ holdReason })]);
+          expect(screen.getByText(C22).nextElementSibling?.textContent).toBe(first);
+        });
+
+        it("en cola ya sin liberación, pasada la medianoche: igual", () => {
+          show([released({ holdReason, release: null })]);
+          expect(screen.getByText(first)).toBeInTheDocument();
+          expect(screen.queryByText(/La liberó|En cola de timbrado|queda en espera/)).toBeNull();
+        });
+
+        it.each([
+          ["otra factura", null],
+          ["con la original vigente", { series: "TLX", folio: 2041, cancelled: false }],
+        ])("%s: el texto completo", (_case, original) => {
+          show([released({ holdReason, release: null, original })]);
+          expect(screen.getByText(first + rest)).toBeInTheDocument();
+        });
+      });
+
+      describe("sin nombre de quien la liberó", () => {
+        const F8 = "Esta factura ya se liberó hoy y está en cola de timbrado.";
+        const release = { status: "active", releasedAt, releasedByName: null };
+        const waiting = (code: string) => ({
+          release,
+          lastError: { kind: "transport", code, message: "x" },
+        });
+
+        it("lo dice sin nombre y sin repetir la cola", () => {
+          show([released({ release })]);
+          expect(screen.getByText(F8)).toBeInTheDocument();
+          expect(screen.queryByText("En cola de timbrado.")).toBeNull();
+        });
+
+        it("si espera al SAT, debajo dice qué espera", () => {
+          show([released(waiting("ORIGINAL_CANCEL_IN_PROCESS"))]);
+          expect(screen.getByText(F8).nextElementSibling).toHaveTextContent(
+            /^La factura anterior tiene una cancelación en proceso/,
+          );
+        });
+
+        it("si se envió sin confirmar, no sale", () => {
+          show([released(waiting("SAAS_CFDI_STAMP_UNCONFIRMED"))]);
+          expect(screen.getByText(/^El PAC no confirmó/)).toBeInTheDocument();
+          expect(screen.queryByText(F8)).toBeNull();
+        });
+      });
+    });
+  });
+
   const PENDING = { requestedAt: "2026-12-14T16:20:00.000Z", result: "pending", resolvedAt: null };
   const REJECTED = {
     requestedAt: "2026-12-01T16:20:00.000Z",
@@ -910,7 +1201,7 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
       }),
     ]);
     expect(
-      screen.getByText("Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir."),
+      screen.getByText("Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Antes de seguir, revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reintentar|Reencolar|Corregir receptor/ })).toBeNull();
     expect(screen.queryByText(/ORIGINAL_CANCELLED|^Detalle$/)).toBeNull();

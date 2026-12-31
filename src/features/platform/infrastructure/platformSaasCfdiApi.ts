@@ -19,6 +19,9 @@ import type {
   PlatformSaasCfdiCloseExternalInput,
   PlatformSaasCfdiCloseExternalResult,
   PlatformSaasCfdiDetail,
+  PlatformSaasCfdiRelease,
+  PlatformSaasCfdiReleaseInput,
+  PlatformSaasCfdiReleasePreview,
   PlatformSaasInvoiceCfdis,
 } from "../domain/saasCfdi";
 
@@ -155,6 +158,51 @@ function mapCancellation(
   };
 }
 
+function mapRelease(raw: unknown): PlatformSaasCfdiRelease | null {
+  const release = raw as
+    | { status?: string; released_at: string; released_by_name?: string | null }
+    | null
+    | undefined;
+  if (release?.status !== "active" && release?.status !== "expired") return null;
+  return {
+    status: release.status,
+    releasedAt: release.released_at,
+    releasedByName: release.released_by_name ?? null,
+  };
+}
+
+function mapReleasePreview(raw: unknown): PlatformSaasCfdiReleasePreview | null {
+  const preview = raw as
+    | {
+        legal_name?: string | null;
+        rfc?: string | null;
+        total_cents?: number | null;
+        payment_method?: string | null;
+        year_crossing?: {
+          source: "original" | "payment";
+          year: number;
+          issue_year: number;
+        } | null;
+        full_refund?: { registered_on: string; credit_notes: "queued" | "missing" } | null;
+      }
+    | null
+    | undefined;
+  if (!preview) return null;
+  const { payment_method: method, year_crossing: crossing, full_refund: refund } = preview;
+  return {
+    legalName: preview.legal_name ?? null,
+    rfc: preview.rfc ?? null,
+    totalCents: preview.total_cents ?? null,
+    paymentMethod: method === "PUE" || method === "PPD" ? method : null,
+    yearCrossing: crossing
+      ? { source: crossing.source, year: crossing.year, issueYear: crossing.issue_year }
+      : null,
+    fullRefund: refund
+      ? { registeredOn: refund.registered_on, creditNotes: refund.credit_notes }
+      : null,
+  };
+}
+
 function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
   const last = raw.last_error as
     | { kind: string; code: string | null; message: string | null }
@@ -162,6 +210,10 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     | undefined;
   const charge = raw.charge as { folio?: string | null; status?: string } | null | undefined;
   const attempts = Array.isArray(raw.attempts) ? raw.attempts : [];
+  const original = raw.original as
+    | { series?: string | null; folio?: number | null; cancelled?: boolean }
+    | null
+    | undefined;
   const external = raw.external_invoice as
     | { uuid: string; reason: string; closed_at: string }
     | null
@@ -197,6 +249,18 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     charge: charge ? { folio: charge.folio ?? null, status: charge.status ?? "" } : null,
     cancellation: mapCancellation(raw.cancellation as ApiSaasCfdiCancellation | null | undefined),
     canCloseExternal: raw.can_close_external === true,
+    canRelease: raw.can_release === true,
+    releaseBlockedCode:
+      typeof raw.release_blocked_code === "string" ? raw.release_blocked_code : null,
+    release: mapRelease(raw.release),
+    releasePreview: mapReleasePreview(raw.release_preview),
+    original: original
+      ? {
+          series: original.series ?? null,
+          folio: original.folio ?? null,
+          cancelled: original.cancelled === true,
+        }
+      : null,
     externalInvoice: external
       ? { uuid: external.uuid, reason: external.reason, closedAt: external.closed_at }
       : null,
@@ -331,6 +395,28 @@ export const platformSaasCfdiApi = {
       { authScope: "platform" },
     );
     return { creditNotesDiscarded: response.data.credit_notes_discarded ?? 0 };
+  },
+
+  release: async (cfdiId: string, input: PlatformSaasCfdiReleaseInput): Promise<void> => {
+    const { serviceProof, confirmations } = input;
+    await apiClient.post(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/release`,
+      {
+        cancel_reason_sat: input.cancelReason,
+        cancel_ack_ref: input.cancelAckRef,
+        search_result: input.searchResult,
+        search_ref: input.searchRef,
+        search_date: input.searchDate,
+        ...(serviceProof === undefined ? {} : { service_proof: serviceProof }),
+        confirmations: {
+          no_other_in_progress: confirmations.noOtherInProgress,
+          service_given: confirmations.serviceGiven,
+          data_correct: confirmations.dataCorrect,
+          ...(confirmations.accountantNotified ? { accountant_notified: true } : {}),
+        },
+      },
+      { authScope: "platform" },
+    );
   },
 
   resend: async (cfdiId: string): Promise<void> => {

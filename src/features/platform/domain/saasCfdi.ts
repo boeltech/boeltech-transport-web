@@ -124,6 +124,26 @@ export interface PlatformSaasCfdiCancellation {
   } | null;
 }
 
+export interface PlatformSaasCfdiRelease {
+  status: "active" | "expired";
+  releasedAt: string;
+  releasedByName: string | null;
+}
+
+export interface PlatformSaasCfdiReleasePreview {
+  legalName: string | null;
+  rfc: string | null;
+  totalCents: number | null;
+  paymentMethod: "PUE" | "PPD" | null;
+  /** Saldría en un año distinto al de la original o al del pago; `null` si no. */
+  yearCrossing: { source: "original" | "payment"; year: number; issueYear: number } | null;
+  /**
+   * El cobro ya se devolvió completo (`registeredOn`: día de México). `queued`: las notas de
+   * crédito en cola cubren todo. Ausente con un API anterior.
+   */
+  fullRefund?: { registeredOn: string; creditNotes: "queued" | "missing" } | null;
+}
+
 export interface PlatformSaasCfdiDetail {
   id: string;
   kind: string;
@@ -159,6 +179,16 @@ export interface PlatformSaasCfdiDetail {
   cancellation: PlatformSaasCfdiCancellation | null;
   /** La decide el API; `false` con un API anterior. */
   canCloseExternal: boolean;
+  /** Detenida por un motivo que se puede liberar, aunque hoy algo lo impida; `false` con un API anterior. */
+  canRelease: boolean;
+  /** Código de lo que hoy impide liberarla; `null` si nada. */
+  releaseBlockedCode: string | null;
+  /** `active`: liberada hoy y en cola. `expired`: detenida otra vez. */
+  release: PlatformSaasCfdiRelease | null;
+  /** Con qué datos saldría si se libera. */
+  releasePreview: PlatformSaasCfdiReleasePreview | null;
+  /** La factura que sustituye. */
+  original: { series: string | null; folio: number | null; cancelled: boolean } | null;
   /** Factura hecha a mano con la que se cerró esta sin timbrar. */
   externalInvoice: { uuid: string; reason: string; closedAt: string } | null;
   attempts: PlatformSaasCfdiAttempt[];
@@ -174,6 +204,27 @@ export interface PlatformSaasCfdiCloseExternalInput {
 export interface PlatformSaasCfdiCloseExternalResult {
   /** Notas de crédito en cola que el cierre descartó. */
   creditNotesDiscarded: number;
+}
+
+export type SaasCfdiCancelReason = "01" | "02" | "03" | "04" | "unknown";
+export type SaasCfdiSearchResult = "none" | "other_active" | "other_cancelled";
+
+export interface PlatformSaasCfdiReleaseInput {
+  cancelReason: SaasCfdiCancelReason;
+  cancelAckRef: string;
+  searchResult: SaasCfdiSearchResult;
+  searchRef: string;
+  /** Día de México en que se hizo la búsqueda (`YYYY-MM-DD`). */
+  searchDate: string;
+  /** Solo con motivo 03, y entonces obligatorio. */
+  serviceProof?: string;
+  confirmations: {
+    noOtherInProgress: true;
+    serviceGiven: true;
+    dataCorrect: true;
+    /** Solo con motivo 03, y entonces obligatorio. */
+    accountantNotified?: true;
+  };
 }
 
 export type PlatformSaasCfdiCancellationOutcome =

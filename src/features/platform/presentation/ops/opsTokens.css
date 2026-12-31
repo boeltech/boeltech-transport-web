@@ -2995,6 +2995,11 @@
   width: 160px;
 }
 
+/* Hoja «Liberar para timbrar»: la regla genérica del sheet derecho la dejaría en 28rem. */
+.platform-ops .ops-sheet-content.ops-release-sheet[data-side="right"] {
+  width: min(100%, 512px);
+}
+
 /* Hojas «Corregir el monto» y «Corregir datos» */
 .platform-ops .ops-sheet-content.ops-correct-sheet[data-side="right"] {
   width: min(100%, 600px);

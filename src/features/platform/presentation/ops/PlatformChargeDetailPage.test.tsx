@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import type { PlatformSaasCfdiDetail } from "../../domain/saasCfdi";
-import { repReviewNote } from "./opsChargeDetailCopy";
+import { chargeEventText, repReviewNote } from "./opsChargeDetailCopy";
 import { PlatformChargeDetailPage } from "./PlatformChargeDetailPage";
 import { todayMexicoCity } from "./registerPaymentForm";
 
@@ -212,9 +212,52 @@ describe("PlatformChargeDetailPage", () => {
     );
     const review = await screen.findByTestId("ops-charge-review");
     expect(review).toHaveTextContent(
-      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir.",
+      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Antes de seguir, revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro.",
     );
+    expect(review).not.toHaveTextContent(/Consulta a tu contador|complemento|plazo|vence/i);
     expect(screen.queryByRole("button", { name: /Reintentar|Reencolar/ })).toBeNull();
+  });
+
+  describe.each([
+    [
+      "account_not_enabled",
+      "La facturación de esta cuenta no está activada.",
+      " El comprobante queda en espera y sale solo cuando se active.",
+    ],
+    [
+      "before_account_start",
+      "Este cobro es anterior al inicio de facturación de la cuenta.",
+      " El comprobante queda en espera y no sale solo.",
+    ],
+  ])("retenida (%s)", (hold_reason, first, rest) => {
+    const original = { series: "TLX", folio: 986, cancelled: true };
+    const release = {
+      status: "active",
+      released_at: "2026-12-05T16:32:00.000Z",
+      released_by_name: "Andrea Solís",
+    };
+
+    it.each([
+      ["liberada hoy", { original, release }, first],
+      ["en cola sin liberación, pasada la medianoche", { original, release: null }, first],
+      ["con la original vigente", { original: { ...original, cancelled: false } }, first + rest],
+      ["otra factura", {}, first + rest],
+    ])("%s", async (_case, over, text) => {
+      const waiting = { status: "pending", status_view: "emitting", uuid: null, hold_reason };
+      mount({}, { [`${BASE}/saas-invoices/inv-1/cfdis`]: { cfdis: [cfdi({ ...waiting, ...over })] } });
+      const panel = within(await screen.findByTestId("ops-charge-documents"));
+      expect(await panel.findByText(text)).toBeInTheDocument();
+    });
+  });
+
+  it("la historia dice que la factura se liberó", () => {
+    const event = {
+      type: "cfdi_action",
+      at: "2026-11-18T16:32:00.000Z",
+      actor: "Andrea Solís",
+      data: { action: "released", kind: "I" },
+    };
+    expect(chargeEventText(event, "2026-10")).toMatch(/: liberada para timbrar$/);
   });
 
   it("sin cuenta: Registrar pago deshabilitado, con a quién pedirla y sin enlace", async () => {
