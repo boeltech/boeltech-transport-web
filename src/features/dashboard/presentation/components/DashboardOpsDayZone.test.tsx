@@ -91,6 +91,45 @@ describe("DashboardOpsDayZone", () => {
     ).toHaveAttribute("href", "/trips?overdue=1");
   });
 
+  it("cerrado sin confirmar: no dice «llegó» ni muestra la hora del cierre", () => {
+    mockUseTripOpsDaySummary.mockReturnValue({
+      data: {
+        counts: { departing: 0, inProgress: 0, overdue: 0, arrived: 1 },
+        overdueBreakdown: { departureLate: 0, arrivalLate: 0 },
+        items: [
+          {
+            id: "t1",
+            tripCode: "V-2480",
+            originCity: "Celaya",
+            destinationCity: "CDMX",
+            status: "completed",
+            scheduledDeparture: "2026-11-17T18:00:00.000Z",
+            scheduledArrival: "2026-11-17T19:10:00.000Z",
+            actualDeparture: "2026-11-17T18:00:00.000Z",
+            actualArrival: "2026-11-18T00:30:00.000Z",
+            actualDepartureSource: "registered",
+            actualArrivalSource: "unconfirmed",
+            delayKind: null,
+            delayMs: null,
+            driverFullName: "M. Torres",
+            vehicleUnitNumber: "T-08",
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+      isFetching: false,
+    });
+
+    renderZone();
+
+    expect(screen.getByText("Llegada sin confirmar")).toBeInTheDocument();
+    expect(screen.getByText("Completado")).toBeInTheDocument();
+    expect(screen.queryByText(/^llegó$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/06:30/)).not.toBeInTheDocument();
+  });
+
   it("pasa state.from y fromLabel al bucket Con retraso (H-U01-N01)", async () => {
     const user = userEvent.setup();
     mockUseTripOpsDaySummary.mockReturnValue({

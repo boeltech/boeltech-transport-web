@@ -161,6 +161,7 @@ export type {
   TripOpsDaySummary,
   TripOpsDayItem,
   TripOpsDayDelayKind,
+  TripOpsDayTimeSource,
 } from "./entities";
 
 export { CFDI_EMISSION_INTENT_LABELS } from "./entities";

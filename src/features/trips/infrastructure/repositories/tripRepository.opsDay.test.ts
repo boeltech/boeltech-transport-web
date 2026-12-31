@@ -59,4 +59,33 @@ describe("TripRepository opsDay", () => {
     expect(params).not.toHaveProperty("date_from");
     expect(params).not.toHaveProperty("date_to");
   });
+
+  it("pasa el origen de las horas; sin él, queda sin definir", async () => {
+    const { tripRepository } = await import("./tripRepository");
+    const row = { id: "t1", trip_code: "V-1", status: "completed" };
+    const withSource = {
+      ...row,
+      actual_departure_source: "registered",
+      actual_arrival_source: "trip_close",
+    };
+    getMock.mockResolvedValue({
+      data: {
+        counts: { departing: 0, in_progress: 0, overdue: 0, arrived: 2 },
+        overdue_breakdown: { departure_late: 0, arrival_late: 0 },
+        items: [withSource, row],
+        next_trip: withSource,
+      },
+    });
+
+    const { items, nextTrip } = await tripRepository.getOpsDaySummary();
+
+    const source = {
+      actualDepartureSource: "registered",
+      actualArrivalSource: "trip_close",
+    };
+    expect(items[0]).toMatchObject(source);
+    expect(nextTrip).toMatchObject(source);
+    expect(items[1].actualArrivalSource).toBeUndefined();
+    expect(items[1].actualDepartureSource).toBeUndefined();
+  });
 });

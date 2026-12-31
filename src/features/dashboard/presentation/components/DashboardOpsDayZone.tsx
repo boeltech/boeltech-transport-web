@@ -23,7 +23,7 @@ import {
   buildOpsDayBucketHref,
   opsDayApproximateTotal,
   opsDayBucketBadgeVariant,
-  opsDayBucketLabel,
+  opsDayStatusLabel,
   resolveOpsDayHour,
   resolveOpsDayRowBucket,
 } from "../../domain/opsDayDisplay";
@@ -136,7 +136,7 @@ export function DashboardOpsDayZone({
               variant={opsDayBucketBadgeVariant(bucket)}
               tone="soft"
             >
-              {opsDayBucketLabel(bucket)}
+              {opsDayStatusLabel(row, bucket)}
             </Badge>
           );
         },

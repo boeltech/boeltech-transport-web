@@ -31,6 +31,7 @@ import type {
   TripListItem,
   TripInvoiceableSummary,
   TripOpsDaySummary,
+  TripOpsDayTimeSource,
   TripQueryParams,
 } from "@features/trips/domain";
 import type { CreateTripResult } from "@features/trips/application/useCases/trip/CreateTripUseCase";
@@ -270,6 +271,8 @@ export class TripRepository implements ITripRepository {
           scheduled_arrival: string | null;
           actual_departure: string | null;
           actual_arrival: string | null;
+          actual_departure_source?: TripOpsDayTimeSource | null;
+          actual_arrival_source?: TripOpsDayTimeSource | null;
           delay_kind: "departure" | "arrival" | null;
           delay_ms: number | null;
           driver_full_name: string | null;
@@ -285,6 +288,8 @@ export class TripRepository implements ITripRepository {
           scheduled_arrival: string | null;
           actual_departure: string | null;
           actual_arrival: string | null;
+          actual_departure_source?: TripOpsDayTimeSource | null;
+          actual_arrival_source?: TripOpsDayTimeSource | null;
           delay_kind: "departure" | "arrival" | null;
           delay_ms: number | null;
           driver_full_name: string | null;
@@ -305,6 +310,8 @@ export class TripRepository implements ITripRepository {
       scheduledArrival: row.scheduled_arrival,
       actualDeparture: row.actual_departure,
       actualArrival: row.actual_arrival,
+      actualDepartureSource: row.actual_departure_source,
+      actualArrivalSource: row.actual_arrival_source,
       delayKind:
         row.delay_kind === "departure" || row.delay_kind === "arrival"
           ? row.delay_kind
