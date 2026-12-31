@@ -55,9 +55,14 @@ import {
   BillingStampsCard,
   BillingStatusNotice,
   PaymentMethodsCard,
+  ReportTransfer,
+  TransferNoticeSheet,
   TransferNoticeStatus,
 } from "../components";
-import type { BillingArrearsInvoice } from "../../domain/entities";
+import type {
+  BillingArrearsInvoice,
+  BillingTransferNotice,
+} from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
 import { confirmCardPayment } from "../utils/confirmCardPayment";
 import {
@@ -73,12 +78,15 @@ import {
 import { computeStampUsagePercent } from "../utils/stampUsageThresholds";
 import { resolveAutoChargeChargedLabel } from "../utils/autoChargeChargedLabel";
 import {
+  chargeMonths,
   earliestDueDate,
   isChargeUnderReview,
+  notFoundInvoices,
   payableInvoices,
   resolveTransferNoticeViews,
   sumAmountDueCents,
 } from "../utils/transferNotice";
+import { unreportedInvoices } from "../utils/transferNoticeForm";
 import {
   oldestOpenCharge,
   resolveTransferConcept,
@@ -183,6 +191,8 @@ export function BillingSubscriptionPage() {
   const canUpdateBilling = hasPermission("billing", "update");
   const canExecuteInvoices = hasPermission("invoices", "execute");
   const canReadBranches = hasPermission("branches", "read");
+  const canReportTransfer = hasPermission("billing_transfer_notices", "create");
+  const canCorrectTransfer = hasPermission("billing_transfer_notices", "update");
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -190,6 +200,9 @@ export function BillingSubscriptionPage() {
   const [fiscalSheetOpen, setFiscalSheetOpen] = useState(false);
   const [manageCardsOpen, setManageCardsOpen] = useState(false);
   const [transferDetailsOpen, setTransferDetailsOpen] = useState(false);
+  const [transferSheetOpen, setTransferSheetOpen] = useState(false);
+  const [transferSheetNotice, setTransferSheetNotice] =
+    useState<BillingTransferNotice | null>(null);
   const [bankOpen, setBankOpen] = useState(false);
   const [localAuth, setLocalAuth] = useState<ChargeNoticeOverlay["localAuth"]>(
     null,
@@ -241,6 +254,15 @@ export function BillingSubscriptionPage() {
   );
 
   const arrearsData = arrears.data;
+  const hasNotFoundCharge =
+    notFoundInvoices(arrearsData?.invoices ?? []).length > 0;
+  /** Con un cargo no encontrado, estos avisos no invitan a transferir. */
+  const cardRailOffText = hasNotFoundCharge
+    ? copy.arrears.payCardRailOffNotFound
+    : copy.arrears.payCardRailOff;
+  const gatewayDownText = hasNotFoundCharge
+    ? copy.paymentMethods.gatewayUnavailableNotFound
+    : copy.paymentMethods.gatewayUnavailable;
   const arrearsRef = useRef(arrearsData);
   arrearsRef.current = arrearsData;
   const arrearsPollRefetch = useRef(arrears.refetch);
@@ -574,7 +596,7 @@ export function BillingSubscriptionPage() {
         setBankOpen(false);
         if (isSaasStripeNotConfiguredError(error)) {
           setStripeGatewayDown(true);
-          toastError(copy.paymentMethods.gatewayUnavailable);
+          toastError(gatewayDownText);
           return;
         }
         if (isApiError(error) && error.code === "SAAS_CHARGE_IN_FLIGHT") {
@@ -617,7 +639,7 @@ export function BillingSubscriptionPage() {
         }
         const data = await rereadCharge();
         if (isApiError(error) && error.code === "SAAS_CARD_RAIL_NOT_ENABLED") {
-          toastError(copy.arrears.payCardRailOff);
+          toastError(cardRailOffText);
           window.requestAnimationFrame(() => {
             noticeRef.current?.focus();
           });
@@ -632,11 +654,11 @@ export function BillingSubscriptionPage() {
     [
       announceChargeResult,
       clearWait,
-      copy.arrears.payCardRailOff,
+      cardRailOffText,
       copy.arrears.payFailed,
       copy.arrears.payTransferInReview,
       copy.arrears.payUnderReview,
-      copy.paymentMethods.gatewayUnavailable,
+      gatewayDownText,
       forgetPaidWatch,
       forgetStripeOk,
       payInvoice,
@@ -1056,6 +1078,8 @@ export function BillingSubscriptionPage() {
     branchesResult?.meta?.overQuota ??
     false;
 
+  const notices = transferNotices.data?.notices ?? [];
+  const arrearsFailed = arrears.isError && !arrearsData;
   const notice = resolveBillingNotice({
     isSubscriptionResolved:
       !subscription.isLoading && !subscription.isError,
@@ -1067,19 +1091,25 @@ export function BillingSubscriptionPage() {
     usersOverQuota,
     branchesOverQuota,
     hasOpenArrears,
+    isArrearsResolved: arrearsFailed
+      ? !transferNotices.isLoading
+      : !(arrears.isPending && arrears.fetchStatus !== "idle"),
+    /** También con uno no encontrado: primero se corrige. */
+    hasTransferUnderReview: arrearsFailed && notices.length > 0,
   });
 
   const withoutPlan = isWithoutPlanNotice(notice);
 
   const openInvoices = arrearsData?.invoices ?? [];
   const payable = payableInvoices(openInvoices);
+  const unreported = unreportedInvoices(openInvoices);
   const someUnderReview = payable.length < openInvoices.length;
   const allUnderReview = someUnderReview && payable.length === 0;
   const graceDates = {
     /** «Tu pago venció» no habla de un cargo que ya se avisó. */
     oldestDueDate:
-      someUnderReview && !allUnderReview
-        ? earliestDueDate(payable)
+      unreported.length > 0 && unreported.length < openInvoices.length
+        ? earliestDueDate(unreported)
         : arrearsData?.oldestDueDate,
     currentPeriodStart: sub?.currentPeriodStart,
   };
@@ -1142,7 +1172,7 @@ export function BillingSubscriptionPage() {
     !allUnderReview;
   const noticeViews = resolveTransferNoticeViews({
     invoices: openInvoices,
-    notices: transferNotices.data?.notices ?? [],
+    notices,
     withCard: cardRailEnabled && Boolean(cardRail?.hasSavedCard),
   });
   /** Tarjeta sin servicio: la tarjeta de pagos solo lleva los avisos. */
@@ -1155,6 +1185,18 @@ export function BillingSubscriptionPage() {
     (outOfCardRail && (hasOpenArrears || showBankDetails)) ||
     onlyNotices;
   const oldestCharge = oldestOpenCharge(payable);
+  const notFound = notFoundInvoices(openInvoices);
+  const chargedOnCardUpdate = notFound.filter(isCardUpdateCandidate);
+  const noticesEnabled = transferNotices.data?.enabled === true;
+  const showReportTransfer =
+    canReportTransfer &&
+    noticesEnabled &&
+    unreported.length > 0 &&
+    !cardPaymentInFlight;
+  const openTransferSheet = (target: BillingTransferNotice | null) => {
+    setTransferSheetNotice(target);
+    setTransferSheetOpen(true);
+  };
   const transferConcept = hasOpenArrears
     ? resolveTransferConcept(
         payable,
@@ -1171,8 +1213,12 @@ export function BillingSubscriptionPage() {
       return copy.paymentMethods.descriptionTransferReview;
     }
     /** Todo en revisión: tampoco se ofrece pagar por transferencia. */
-    if (cardRailEnabled && allUnderReview) {
+    if (cardRailEnabled && (allUnderReview || notFound.length > 0)) {
       return copy.paymentMethods.descriptionConfirming;
+    }
+    /** Los datos quedan cerrados: antes de pagar se revisa el aviso. */
+    if (outOfCardRail && notFound.length > 0) {
+      return copy.paymentMethods.descriptionTransferReview;
     }
     if (outOfCardRail) {
       if (!bankTransferSettled) return "";
@@ -1208,10 +1254,35 @@ export function BillingSubscriptionPage() {
       manageOpen={manageCardsOpen}
       onManageOpenChange={setManageCardsOpen}
       onCardSaved={handleCardSaved}
+      hasNotFoundCharge={hasNotFoundCharge}
+      transferToggleOwnRow={
+        noticesEnabled ||
+        notices.length > 0 ||
+        openInvoices.some((invoice) => invoice.transferNotice)
+      }
+      manageWarning={
+        chargedOnCardUpdate.length > 0
+          ? copy.transferNotice.cardChargesNotFound(
+              chargeMonths(chargedOnCardUpdate),
+              chargedOnCardUpdate.length > 1,
+            )
+          : null
+      }
       allowWithoutStripe={outOfCardRail || onlyNotices}
-      transferNotices={
-        noticeViews.length > 0 ? (
-          <TransferNoticeStatus views={noticeViews} />
+      renderTransferNotices={
+        noticeViews.length > 0
+          ? (cardAction) => (
+              <TransferNoticeStatus
+                views={noticeViews}
+                onCorrect={canCorrectTransfer ? openTransferSheet : undefined}
+                cardAction={cardAction}
+              />
+            )
+          : null
+      }
+      reportTransfer={
+        showReportTransfer ? (
+          <ReportTransfer onReport={() => openTransferSheet(null)} />
         ) : null
       }
       hideTransfer={cardPaymentInFlight || !showBankDetails || onlyNotices}
@@ -1233,14 +1304,34 @@ export function BillingSubscriptionPage() {
               someUnderReview ? payable.length : (arrearsData?.openCount ?? 0)
             }
             receiptFolio={oldestCharge?.folio ?? null}
+            showReceiptLine={
+              !canReportTransfer ||
+              !(noticesEnabled || transferNotices.isLoading)
+            }
+            notFoundNote={
+              notFound.length > 0
+                ? copy.transferNotice.notFound.included(
+                    chargeMonths(notFound),
+                    notFound.length > 1,
+                  )
+                : null
+            }
           />
         ) : null
       }
-      transferCollapsed={cardRailEnabled}
+      transferCollapsed={cardRailEnabled || notFound.length > 0}
       transferOpen={transferDetailsOpen}
       onTransferOpenChange={setTransferDetailsOpen}
       showTransferContact={
-        outOfCardRail && bankTransferSettled && !showBankDetails && !cardPaymentInFlight
+        outOfCardRail &&
+        bankTransferSettled &&
+        !showBankDetails &&
+        !cardPaymentInFlight &&
+        /** «Llegó otro monto» ya trae «Escribir a Boeltech». */
+        !(
+          allUnderReview &&
+          noticeViews.some((view) => view.notice.status === "other_amount")
+        )
       }
       transferContactPrompt={
         allUnderReview ? copy.transferNotice.problems : null
@@ -1358,7 +1449,7 @@ export function BillingSubscriptionPage() {
                     transferDetailsReady={showBankDetails}
                     transferDetailsSettled={bankTransferSettled}
                     canOperate={!withoutPlan}
-                    transferNotices={transferNotices.data?.notices}
+                    transferNotices={notices}
                   />
                   </div>
                 ) : null}
@@ -1467,6 +1558,13 @@ export function BillingSubscriptionPage() {
               open={fiscalSheetOpen}
               onOpenChange={setFiscalSheetOpen}
               canEdit={canUpdateBilling}
+            />
+            <TransferNoticeSheet
+              open={transferSheetOpen}
+              onOpenChange={setTransferSheetOpen}
+              notice={transferSheetNotice}
+              invoices={openInvoices}
+              noticesEnabled={noticesEnabled}
             />
           </>
         )}

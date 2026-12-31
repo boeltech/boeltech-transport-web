@@ -22,6 +22,10 @@ export interface BankTransferDetailsProps {
   concept?: string | null;
   chargeCount?: number;
   receiptFolio?: string | null;
+  /** «¿Ya transferiste?» con el correo. Falso si se puede avisar desde aquí. */
+  showReceiptLine?: boolean;
+  /** El monto incluye un cargo que se avisó y no se encontró. */
+  notFoundNote?: string | null;
 }
 
 function CopyRow({
@@ -118,6 +122,8 @@ export function BankTransferDetails({
   concept = null,
   chargeCount = 0,
   receiptFolio = null,
+  showReceiptLine = true,
+  notFoundNote = null,
 }: BankTransferDetailsProps) {
   const copy = billingCopy.paymentMethods;
   const showCharge = amountCents != null && amountCents > 0 && Boolean(concept);
@@ -175,15 +181,18 @@ export function BankTransferDetails({
           {copy.whenCharge}
         </p>
       )}
-      {showCharge && chargeCount > 1 ? (
+      {showCharge && chargeCount > 1 && !notFoundNote ? (
         <p className="text-[13px] leading-5 text-muted-foreground">
           {copy.oneTransfer(chargeCount)}
         </p>
       ) : null}
+      {showCharge && notFoundNote ? (
+        <p className="text-[13px] leading-5 text-foreground">{notFoundNote}</p>
+      ) : null}
       <p className="text-[13px] leading-5 text-muted-foreground">
         {copy.beneficiaryIssuer}
       </p>
-      {showCharge ? (
+      {showCharge && showReceiptLine ? (
         <p className="text-[13px] leading-5 text-muted-foreground">
           {copy.alreadyTransferred}{" "}
           <a

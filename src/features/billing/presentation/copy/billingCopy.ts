@@ -535,6 +535,9 @@ export const billingCopy = {
     payFailed: "No se pudo completar el cargo de suscripción.",
     payCardRailOff:
       "El pago con tarjeta no está disponible para esta cuenta. Paga por transferencia.",
+    /** Con un cargo no encontrado. */
+    payCardRailOffNotFound:
+      "El pago con tarjeta no está disponible para esta cuenta.",
     payTransferInReview: "Este cargo tiene una transferencia en revisión.",
     payUnderReview:
       "Estamos revisando un pago de este cargo. Por ahora no se cobrará a tu tarjeta.",
@@ -580,6 +583,25 @@ export const billingCopy = {
       s4bTitle: "Tu pago está tardando en confirmarse.",
       s4bBody:
         "Boeltech ya lo está revisando. No pagues de nuevo ni transfieras por ahora.",
+      /** El cargo tiene un aviso no encontrado: antes de pagar se corrige. */
+      notFound: {
+        s1Body: (nextAttemptLabel: string) =>
+          `Lo intentamos de nuevo el ${nextAttemptLabel}. Si ya transferiste, corrige el aviso antes.`,
+        s1bBody:
+          "Ya no lo intentaremos en automático. Si ya transferiste, corrige el aviso.",
+        s2Body: (cardLabel: string) =>
+          `No pudimos cobrar con tu ${cardLabel}. Si ya transferiste, corrige el aviso antes de cambiar la tarjeta.`,
+        s2ExpiredBody: (cardLabel: string) =>
+          `Tu ${cardLabel} ya venció. Si ya transferiste, corrige el aviso antes de cambiar la tarjeta.`,
+        s3Body:
+          "Todavía no se cobra nada. Si ya transferiste, corrige el aviso antes de confirmar.",
+        abandonBody:
+          "No se hizo ningún cobro. Si ya transferiste, corrige el aviso antes de confirmar.",
+        authFailedBody:
+          "No se hizo ningún cobro. Si ya transferiste, corrige el aviso antes de intentar de nuevo.",
+        bodyRead:
+          "Si ya transferiste, corrige el aviso. Si no, pide a un administrador que pague.",
+      },
       bankTitle: "Sigue las instrucciones de tu banco.",
       bankBody: "No cierres esta página.",
       abandonTitle: "No terminaste la confirmación.",
@@ -738,6 +760,9 @@ export const billingCopy = {
       "Solo puedes consultar los métodos guardados. Pide a un administrador si necesitas agregar o cambiar la tarjeta.",
     gatewayUnavailable:
       "El cobro con tarjeta no está disponible en este momento. Contacta a Boeltech o usa transferencia.",
+    /** Con un cargo no encontrado. */
+    gatewayUnavailableNotFound:
+      "El cobro con tarjeta no está disponible en este momento. Contacta a Boeltech.",
   },
   modules: {
     title: "Complementos",
@@ -805,6 +830,152 @@ export const billingCopy = {
       underReviewAfter:
         " por ahora no se cobrará a tu tarjeta. Si tienes dudas, ",
       contact: "escríbenos",
+      /** «No encontramos tu transferencia». */
+      notFound: "No encontramos tu transferencia de ",
+      checkNotice: "Antes de pagar, revisa tu aviso en ",
+      checkNoticeLink: "Cómo pagas",
+      /** «Llegó otro monto». Con otros cargos o de un solo cargo. */
+      received: "Recibimos ",
+      forMonths: (months: string) => ` por ${months}. `,
+      notCovers: (several: boolean) =>
+        several ? " y no cubre tus cargos. " : " y no cubre tu cargo. ",
+      notCoversMonths: (months: string) => ` y no cubre ${months}. `,
+      doNotTransferYet: "No transfieras todavía:",
+      doNotPayAgain: (several: boolean) =>
+        several ? "No pagues esos meses de nuevo:" : "No pagues ese mes de nuevo:",
+      doNotPayYet: (several: boolean) =>
+        several
+          ? "No pagues esos meses todavía:"
+          : "No pagues ese mes todavía:",
+      balanceAfterDifference:
+        " el saldo baja cuando resolvamos la diferencia y registremos tu pago.",
+      balanceSame: " tu saldo sigue igual. Escríbenos para resolverlo.",
+    },
+    notFound: {
+      title: "No encontramos tu transferencia",
+      month: (months: string, amount: string) => `${months}, ${amount}.`,
+      /** Con un solo cargo. */
+      cardResumes: (several: boolean) =>
+        `Volveremos a cobrar ${several ? "estos cargos" : "este cargo"} a tu tarjeta. Si ya transferiste, corrige el aviso: mientras lo revisamos no cobramos a tu tarjeta.`,
+      /** Bajo los datos para transferir. */
+      included: (months: string, several: boolean) =>
+        `Incluye ${months}, que avisaste y no encontramos. Si ya ${several ? "los" : "lo"} transferiste, corrige el aviso antes de pagar.`,
+    },
+    otherAmount: {
+      title: "Llegó otro monto",
+      amountLabel: "Monto avisado",
+      /** Con un solo cargo o con otros cargos. */
+      received: (received: string, total: string, several: boolean) =>
+        several
+          ? `Recibimos ${received} y tus cargos suman ${total}. `
+          : `Recibimos ${received} y tu cargo es de ${total}. `,
+      receivedFor: (
+        months: string,
+        received: string,
+        total: string,
+        several: boolean,
+      ) =>
+        several
+          ? `${months}: recibimos ${received} y esos cargos suman ${total}. `
+          : `${months}: recibimos ${received} y el cargo es de ${total}. `,
+      doNotPayAgain: (several: boolean) =>
+        several ? "No los pagues de nuevo:" : "No lo pagues de nuevo:",
+      doNotPayYet: (several: boolean) =>
+        several ? "No los pagues todavía:" : "No lo pagues todavía:",
+      returnDifference: (difference: string) =>
+        ` escríbenos para devolverte la diferencia de ${difference}.`,
+      returnAll:
+        " escríbenos para devolverte ese dinero y que hagas una sola transferencia por el total.",
+      returnAllFor: (total: string) =>
+        ` escríbenos para devolverte ese dinero y que hagas una sola transferencia por ${total}.`,
+    },
+    report: {
+      prompt: "¿Ya transferiste? Avísanos para no pagar de nuevo.",
+      cta: "Ya transferí",
+    },
+    sheet: {
+      titleCreate: "Avisar transferencia",
+      titleCorrect: "Corregir aviso",
+      description: "Boeltech la busca en el banco y registra tu pago.",
+      descriptionOtherAmount: (received: string) =>
+        `Recibimos ${received}. Marca los cargos que pagaste con ese dinero.`,
+      charges: "¿Qué cargos pagaste?",
+      alsoNotFound: (months: string, several: boolean) =>
+        `¿También transferiste ${months}? No ${several ? "los" : "lo"} avises aquí: usa «Corregir aviso» y marca ahí todos los cargos que pagaste.`,
+      total: "Total transferido",
+      totalHint: "Debe ser el monto exacto que transferiste. ¿Fue otro?",
+      totalContact: "Escríbenos",
+      paidOn: "Fecha de la transferencia",
+      evidence: "Clave de rastreo o comprobante",
+      evidenceHint: "Con uno basta. Con los dos lo encontramos más rápido.",
+      trackingKey: "Clave de rastreo",
+      trackingKeyPlaceholder: "18 a 30 letras y números",
+      trackingKeyHint:
+        "Viene en el comprobante de tu banco. Si transferiste desde el mismo banco, puede no aparecer.",
+      receipt: "Comprobante",
+      upload: "Subir comprobante",
+      uploadHint: "PDF, JPG o PNG, hasta 10 MB",
+      removeReceipt: "Quitar comprobante",
+      receiptReady: (name: string) => `Comprobante elegido: ${name}`,
+      receiptRemoved: "Comprobante quitado",
+      cancel: "Cancelar",
+      send: "Enviar aviso",
+      /** Con «Llegó otro monto». */
+      save: "Guardar cambios",
+      resend: "Enviar de nuevo",
+    },
+    /** «Pagar ahora» en un cargo no encontrado. */
+    payNotFound: {
+      title: (months: string) => `¿Pagar ${months} con tu tarjeta?`,
+      body: "Avisaste una transferencia de este cargo y no la encontramos. Si ya la hiciste, corrige el aviso: si pagas ahora, pagarías dos veces.",
+      review: "Revisar aviso",
+    },
+    /** Hoja de tarjetas: guardar o elegir otra también cobra. */
+    cardChargesNotFound: (months: string, several: boolean) =>
+      `Al guardar o elegir otra tarjeta intentaremos cobrar ${months}, que avisaste y no encontramos. Si ya ${several ? "los" : "lo"} transferiste, corrige el aviso antes.`,
+    withdraw: {
+      cta: "Retirar aviso",
+      title: "¿Retirar el aviso?",
+      /** Con un solo cargo. */
+      body: (several: boolean) =>
+        several
+          ? "Úsalo solo si no hiciste la transferencia. Los cargos vuelven a quedar por pagar."
+          : "Úsalo solo si no hiciste la transferencia. El cargo vuelve a quedar por pagar.",
+      cardResumes: "El cobro automático a tu tarjeta se reanuda.",
+      keep: "Conservar aviso",
+      confirm: "Retirar aviso",
+    },
+    errors: {
+      paidOnRequired: "Elige la fecha de la transferencia.",
+      paidOnFuture: "La fecha no puede ser posterior a hoy.",
+      chargesRequired: "Marca al menos un cargo.",
+      evidenceRequired: "Escribe la clave de rastreo o sube el comprobante.",
+      trackingKeyInvalid:
+        "La clave tiene de 18 a 30 letras y números. Si tu comprobante no la trae, deja el campo vacío y sube el comprobante.",
+      receiptInvalid: "Usa un PDF, JPG o PNG de hasta 10 MB.",
+      receiptUploadFailed:
+        "No pudimos subir el comprobante. Intenta de nuevo o escribe la clave de rastreo.",
+      chargeNotOpen: "Este cargo ya no está pendiente.",
+      alreadyReported: "Este cargo ya tiene una transferencia en revisión.",
+      chargePaused:
+        "Estamos revisando un pago de este cargo. Por ahora no se cobrará a tu tarjeta.",
+      chargeInFlight:
+        "Estamos confirmando un pago con tarjeta de este cargo. Espera el resultado antes de avisar.",
+      changed:
+        "Este aviso cambió mientras lo tenías abierto. Revísalo antes de continuar.",
+      withdrawn:
+        "Este aviso ya se retiró. Si hiciste la transferencia, avisa de nuevo con «Ya transferí».",
+      /** Con los avisos apagados. */
+      withdrawnDisabled:
+        "Este aviso ya se retiró. Si hiciste la transferencia, escríbenos.",
+      notFound:
+        "No encontramos este aviso. Actualiza la página. Si ya transferiste y no lo ves, escríbenos.",
+      keyReused:
+        "Ya recibimos este aviso con los datos que enviaste antes. Si falta cambiar algo, usa «Corregir aviso».",
+      disabled: "Por ahora no se puede avisar desde aquí. Escríbenos.",
+      sendFailed: "No pudimos enviar el aviso. Intenta de nuevo.",
+      saveFailed: "No pudimos guardar los cambios. Intenta de nuevo.",
+      withdrawFailed: "No pudimos retirar el aviso. Intenta de nuevo.",
     },
   },
   contact: {

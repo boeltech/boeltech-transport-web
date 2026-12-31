@@ -82,6 +82,23 @@ describe("resolveBillingNotice", () => {
     ).toBeNull();
   });
 
+  it.each([
+    ["aún no se sabe si hay saldo", { isArrearsResolved: false }, null],
+    ["no se pudo leer y hay un aviso vivo", { hasTransferUnderReview: true }, null],
+    ["no se pudo leer y no hay avisos", { isArrearsResolved: true }, "past_due"],
+  ])("past_due cuando %s", (_label, over, expected) => {
+    expect(
+      resolveBillingNotice({
+        ...base,
+        status: "past_due",
+        hasOpenArrears: false,
+        usagePercent: 8,
+        branchesOverQuota: false,
+        ...over,
+      }),
+    ).toBe(expected);
+  });
+
   it("past_due gana sin open arrears sobre umbrales de timbres y sobrecupo", () => {
     expect(
       resolveBillingNotice({

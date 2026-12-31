@@ -766,6 +766,19 @@ describe("avisos de transferencia", () => {
       tracking_key: null,
       reported_by_name: "Rosa Alcántara",
       reported_at: "2026-12-10T16:00:00.000Z",
+      version: 3,
+      items: [
+        {
+          id: "inv-1",
+          folio: null,
+          period_key: "2026-11",
+          amount_cents: 518056,
+          pending: true,
+        },
+      ],
+      response_message: null,
+      received_amount_cents: null,
+      card_will_resume: true,
     };
     expect(
       mapBillingTransferNotices({
@@ -789,6 +802,20 @@ describe("avisos de transferencia", () => {
           paidOn: "2026-12-09",
           trackingKey: null,
           fileName: "comprobante.pdf",
+          fileSize: 1024,
+          version: 3,
+          items: [
+            {
+              id: "inv-1",
+              folio: null,
+              periodKey: "2026-11",
+              amountCents: 518056,
+              pending: true,
+            },
+          ],
+          responseMessage: null,
+          receivedAmountCents: null,
+          cardWillResume: true,
           reportedByName: "Rosa Alcántara",
           reportedAt: "2026-12-10T16:00:00.000Z",
         },
