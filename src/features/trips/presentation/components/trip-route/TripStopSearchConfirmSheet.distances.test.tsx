@@ -223,6 +223,7 @@ describe("panel de parada: distancia", () => {
     expect([
       ...onSubmit.mock.calls[0]![1]!.distances!.results.values(),
     ]).toEqual([result(142.6)]);
+    expect(onSubmit.mock.calls[0]![1]!.distances!.unseen).toBe(false);
     expect(lookup).toHaveBeenCalledTimes(1);
   });
 
@@ -257,6 +258,7 @@ describe("panel de parada: distancia", () => {
 
     await act(async () => release());
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]![1]!.distances!.unseen).toBe(true);
   });
 
   it.each(["cancelar", "cambiar-lugar", "mover-punto"])(
@@ -288,6 +290,7 @@ describe("panel de parada: distancia", () => {
       name: "Patio Norte → Planta Sur tenía 205.3 km a mano y cambió una de sus paradas.",
     });
     expect(question).toBeInTheDocument();
+    expect(question).not.toHaveTextContent("Se guarda la ruta");
     expect(
       screen.getByRole("radio", { name: "Usar 142.6 km, según el mapa" }),
     ).toBeChecked();
@@ -372,6 +375,40 @@ describe("panel de parada: distancia", () => {
     await user.click(primary());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("sin ubicación dice los km a mano que se usan", () => {
+    const previous = saved(205.3, "manual");
+    previous[0] = { ...origin, latitude: undefined, longitude: undefined };
+    renderPanel({ previous });
+    expect(box()).toHaveTextContent(
+      "Para calcular la distancia, ubica Patio Norte en el mapa.",
+    );
+    expect(box()).toHaveTextContent("Se usarán los 205.3 km anteriores.");
+  });
+
+  it("al agregar una escala, la pregunta dice el tramo nuevo", async () => {
+    lookup.mockImplementation(async (segments) =>
+      answer(segments, [result(62.4), result(118.3)]),
+    );
+    const previous = saved(205.3, "manual");
+    renderPanel({
+      planDistances: (stop) =>
+        planSegmentDistances(previous, [
+          previous[0]!,
+          {
+            ...origin,
+            sourceStopId: undefined,
+            locationName: "Bodega Centro",
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+          },
+          previous[1]!,
+        ]),
+    });
+    expect(await screen.findByRole("group")).toHaveTextContent(
+      "Se guarda la ruta: Bodega Centro → Planta Sur.",
+    );
   });
 
   it("si faltan las dos, lo dice así", () => {

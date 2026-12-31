@@ -19,6 +19,7 @@ import {
   applySegmentDistances,
   estimateSegments,
   planSegmentDistances,
+  questionKey,
 } from "./segmentDistances";
 
 /** Ruta nueva → km por tramo → lo que se envía, como en la pestaña Ruta. */
@@ -33,7 +34,9 @@ function send(existing: readonly TripStop[], next: CreateStopInput[]) {
       next,
       plan,
       estimateSegments(plan),
-      new Set(plan.flatMap((item) => (item.kind === "ask" ? [item.key] : []))),
+      new Set(
+        plan.flatMap((item) => (item.kind === "ask" ? [questionKey(item)] : [])),
+      ),
     ),
   });
 }
@@ -757,7 +760,7 @@ describe("buildReplanAfterRemoveWaypoint", () => {
     expect(result[0]?.distanceSource).toBe("haversine_fallback");
   });
 
-  it("preserves manual distanceSource on remaining stop after remove", () => {
+  it("uses the new km after remove even if the remaining stop had manual km", () => {
     const origin = makeStop({
       id: "stop-origin",
       status: StopStatus.COMPLETED,
@@ -791,8 +794,8 @@ describe("buildReplanAfterRemoveWaypoint", () => {
       "stop-wp",
     );
 
-    expect(result[0]?.distanceFromPreviousKm).toBe(999);
-    expect(result[0]?.distanceSource).toBe("manual");
+    expect(result[0]?.distanceFromPreviousKm).toBe(originToDestKm);
+    expect(result[0]?.distanceSource).toBe("haversine_fallback");
   });
 });
 

@@ -172,6 +172,8 @@ export const routeCopy = {
     useFromMap: (km: string) => `Usar ${km} km, según el mapa`,
     useEstimated: (km: string) => `Usar ${km} km, distancia estimada`,
     keepManual: (km: string) => `Conservar ${km} km a mano`,
+    previousKept: (km: string) => `Se usarán los ${km} km anteriores.`,
+    more: (count: number) => `+${count} más`,
   },
   confirm: {
     removeWaypointTitle: "¿Eliminar esta escala?",

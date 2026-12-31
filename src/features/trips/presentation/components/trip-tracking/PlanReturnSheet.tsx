@@ -46,6 +46,7 @@ import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { stopFormDataToCreateInput } from "../trip-route/buildReplaceStopsPayload";
 import { TripStopSearchConfirmSheet } from "../trip-route/TripStopSearchConfirmSheet";
+import { savedToastTone } from "../trip-route/segmentDistanceMessages";
 import { useRouteDistances } from "../trip-route/useRouteDistances";
 import { TripChangeControlBanner } from "../trip-change";
 import {
@@ -393,13 +394,19 @@ function PlanReturnSheetBody({
             resolved.note,
           ]
             .filter(Boolean)
-            .join(". "),
-          variant: "success",
+            .join("\n"),
+          ...savedToastTone(resolved.note),
         });
       } else {
         toast({
           title: planCopy.toastBitacoraPending,
-          description: planCopy.toastBitacoraPendingDescription,
+          description: [
+            planCopy.toastBitacoraPendingDescription,
+            resolved.note,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          ...savedToastTone(resolved.note),
           variant: "warning",
         });
       }
@@ -807,7 +814,7 @@ function PlanReturnSheetBody({
       </div>
 
       <SheetFooter className={TRACKING_SHEET_FOOTER_CLASS}>
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <Button
             type="button"
             variant="ghost"
@@ -819,7 +826,7 @@ function PlanReturnSheetBody({
           >
             {copy.footerEditRoute}
           </Button>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row">
             <Button
               type="button"
               variant="outline"

@@ -120,6 +120,24 @@ describe("lookupSegmentDistances", () => {
     expect(results.get(segmentPairKey(A))?.outcome).toBe("no_response");
   });
 
+  it("un 0 del mapa no se muestra ni se recuerda: usa la estimada", async () => {
+    answerWith({ distanceKm: 0 });
+    const result = (await lookupSegmentDistances([A])).get(segmentPairKey(A))!;
+    expect(result.outcome).toBe("no_route");
+    expect(result.source).toBe("haversine_fallback");
+    expect(result.distanceKm).toBeGreaterThan(0);
+
+    await lookupSegmentDistances([A]);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it("unos metros del mapa no se redondean a 0", async () => {
+    answerWith({ distanceKm: 0.02 });
+    expect(
+      (await lookupSegmentDistances([A])).get(segmentPairKey(A)),
+    ).toMatchObject({ distanceKm: 0.1, outcome: "map" });
+  });
+
   it("deduce el resultado de la fuente cuando la API no lo manda", async () => {
     answerWith({ outcome: undefined });
     expect(

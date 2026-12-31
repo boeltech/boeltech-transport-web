@@ -2893,7 +2893,7 @@ export function StopFormSheet({
       {footerConsequences || footerNotice ? (
         // En celular el pie completo ocupa 45 % del alto como máximo: se desplaza esto,
         // los botones no se mueven.
-        <div className="max-h-[max(6rem,calc(45dvh-11.5rem))] space-y-3 overflow-y-auto sm:max-h-[50dvh]">
+        <div className="max-h-[max(6rem,calc(45dvh-10.5rem))] space-y-3 overflow-y-auto sm:max-h-[50dvh]">
           {footerConsequences}
           {footerNotice}
         </div>

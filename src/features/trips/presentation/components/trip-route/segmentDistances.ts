@@ -50,11 +50,16 @@ export type SegmentDistancePlan = PlannedSegment & {
         readonly kind: "ask";
         readonly key: string;
         readonly segment: MatrixSegmentInput;
-        readonly manual: ManualSegmentDistance;
+        /** Km a mano que terminan en este tramo, en orden de ruta. */
+        readonly manual: readonly ManualSegmentDistance[];
+        /** Si la persona puede conservarlos; si no, solo se le informan. */
+        readonly canKeep: boolean;
       }
     | {
         readonly kind: "unlocated";
         readonly fields: SegmentDistanceFields;
+        /** Km a mano que terminan en este tramo; se conserva el último. */
+        readonly manual: readonly ManualSegmentDistance[];
         /** Paradas del tramo que faltan de ubicar. */
         readonly missing: readonly string[];
       }
@@ -62,8 +67,12 @@ export type SegmentDistancePlan = PlannedSegment & {
 
 export type AskedSegmentDistance = Extract<SegmentDistancePlan, { kind: "ask" }>;
 
-/** Tramos (`key`) en los que la persona eligió conservar los km a mano. */
+/** Preguntas (`questionKey`) en las que la persona eligió conservar los km a mano. */
 export type KeptManualSegments = ReadonlySet<string>;
+
+export function questionKey(item: AskedSegmentDistance): string {
+  return `${item.index}:${item.key}`;
+}
 
 const NO_DISTANCE: SegmentDistanceFields = {
   distanceFromPreviousKm: undefined,
@@ -129,6 +138,7 @@ export function createStopPlaceLabel(
 }
 
 type PreviousSegment = PlannedSegment & {
+  readonly index: number;
   readonly key: string | null;
   readonly fromId?: string;
   readonly toId?: string;
@@ -148,6 +158,26 @@ function segmentIdentity(
   return `${place(from)}>${place(to)}`;
 }
 
+/** Tramos guardados que se vuelven uno porque se quitaron las paradas de en medio. */
+function joinedSegments(
+  previous: readonly CreateStopInput[],
+  next: readonly CreateStopInput[],
+  from: CreateStopInput,
+  to: CreateStopInput,
+): { first: number; last: number } | null {
+  if (!from.sourceStopId || !to.sourceStopId) return null;
+  const positionOf = (stop: CreateStopInput) =>
+    previous.findIndex((item) => item.sourceStopId === stop.sourceStopId);
+  const start = positionOf(from);
+  const end = positionOf(to);
+  if (start < 0 || end - start < 2) return null;
+  const remaining = new Set(next.map((stop) => stop.sourceStopId));
+  const wereRemoved = previous
+    .slice(start + 1, end)
+    .every((stop) => !remaining.has(stop.sourceStopId));
+  return wereRemoved ? { first: start, last: end - 1 } : null;
+}
+
 /**
  * Compara la ruta guardada con la nueva y dice qué pasa con los km de cada tramo.
  * `previous` y `next` van en orden de ruta; las paradas guardadas llevan `sourceStopId`.
@@ -160,6 +190,7 @@ export function planSegmentDistances(
   const available: PreviousSegment[] = previous.slice(1).map((to, offset) => {
     const from = previous[offset]!;
     return {
+      index: offset,
       key: segmentIdentity(from, to),
       fromId: from.sourceStopId,
       toId: to.sourceStopId,
@@ -193,19 +224,41 @@ export function planSegmentDistances(
   });
 
   // Después los km a mano: por la parada a la que llegan y luego por la de salida.
+  // Si varios tramos se vuelven uno, le tocan todos los que une.
   const isManual = (item: PreviousSegment) =>
     item.fields.distanceSource === "manual" && hasKm(item.fields);
-  const manual = segments.map(({ to }, i) =>
-    !same[i] && to.sourceStopId
-      ? take((item) => isManual(item) && item.toId === to.sourceStopId)
-      : undefined,
+  const joined = segments.map(({ from, to }) =>
+    joinedSegments(previous, next, from, to),
   );
-  segments.forEach(({ from }, i) => {
-    if (same[i] || manual[i] || !from.sourceStopId) return;
-    manual[i] = take(
-      (item) => isManual(item) && item.fromId === from.sourceStopId,
+  const taken = segments.map(({ to }, i) => {
+    if (same[i] || !to.sourceStopId) return [];
+    const range = joined[i];
+    if (!range) {
+      return [take((item) => isManual(item) && item.toId === to.sourceStopId)];
+    }
+    return available.filter(
+      (item) =>
+        isManual(item) && item.index >= range.first && item.index <= range.last,
     );
   });
+  segments.forEach(({ from }, i) => {
+    if (same[i] || joined[i] || taken[i]![0] || !from.sourceStopId) return;
+    taken[i] = [
+      take((item) => isManual(item) && item.fromId === from.sourceStopId),
+    ];
+  });
+  const manualBySegment = taken.map((items) =>
+    items
+      .filter((item) => item !== undefined)
+      .map(
+        ({ fromLabel, toLabel, fields }): ManualSegmentDistance => ({
+          fromLabel,
+          toLabel,
+          km: fields.distanceFromPreviousKm!,
+          fields,
+        }),
+      ),
+  );
 
   return segments.map(({ from, to }, i): SegmentDistancePlan => {
     const planned = {
@@ -215,7 +268,7 @@ export function planSegmentDistances(
     };
     const segment = toSegment(from, to);
     const kept = same[i];
-    const hadManual = manual[i];
+    const manual = manualBySegment[i]!;
 
     if (kept && !(options.fillMissing && segment && !hasKm(kept.fields))) {
       return { ...planned, kind: "keep", fields: kept.fields };
@@ -224,7 +277,8 @@ export function planSegmentDistances(
       return {
         ...planned,
         kind: "unlocated",
-        fields: hadManual?.fields ?? NO_DISTANCE,
+        fields: manual.at(-1)?.fields ?? NO_DISTANCE,
+        manual,
         missing: [
           ...(isLocated(from) ? [] : [planned.fromLabel]),
           ...(isLocated(to) ? [] : [planned.toLabel]),
@@ -233,18 +287,15 @@ export function planSegmentDistances(
     }
 
     const key = segmentPairKey(segment);
-    if (hadManual) {
+    if (manual.length > 0) {
       return {
         ...planned,
         kind: "ask",
         key,
         segment,
-        manual: {
-          fromLabel: hadManual.fromLabel,
-          toLabel: hadManual.toLabel,
-          km: hadManual.fields.distanceFromPreviousKm!,
-          fields: hadManual.fields,
-        },
+        manual,
+        // Si varios tramos se vuelven uno, cada km medía solo una parte.
+        canKeep: joined[i] === null,
       };
     }
     return { ...planned, kind: "query", key, segment };
@@ -293,8 +344,12 @@ export function applySegmentDistances(
     if (item.kind === "keep" || item.kind === "unlocated") {
       return withDistanceFields(stop, item.fields);
     }
-    if (item.kind === "ask" && keptManual.has(item.key)) {
-      return withDistanceFields(stop, item.manual.fields);
+    if (
+      item.kind === "ask" &&
+      item.canKeep &&
+      keptManual.has(questionKey(item))
+    ) {
+      return withDistanceFields(stop, item.manual[0]!.fields);
     }
     return withDistanceFields(stop, fieldsFromResult(results.get(item.key)));
   });

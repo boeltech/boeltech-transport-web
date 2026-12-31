@@ -439,13 +439,13 @@ describe("PlanReturnSheet — picker de Otro lugar", () => {
 });
 
 describe("PlanReturnSheet: km del retorno", () => {
-  const answer = (segments: MatrixSegmentInput[]) =>
+  const answer = (segments: MatrixSegmentInput[], outcome = "map") =>
     new Map(
       segments.map((segment) => [
         segmentPairKey(segment),
         {
           distanceKm: 91.4,
-          outcome: "map",
+          outcome,
           provider: "mapbox",
           source: "mapbox_matrix",
           confidence: "high",
@@ -474,6 +474,32 @@ describe("PlanReturnSheet: km del retorno", () => {
       distanceFromPreviousKm: 91.4,
       distanceSource: "mapbox_matrix",
     });
+  });
+
+  it.each([
+    ["con bitácora", true, trackingCopy.planReturn.toastSaved],
+    ["con bitácora pendiente", false, trackingCopy.planReturn.toastBitacoraPending],
+  ])("%s, el aviso dice que quedó estimada", async (_, logged, title) => {
+    mocks.lookup.mockImplementation(async (segments) =>
+      answer(segments, "no_response"),
+    );
+    if (!logged) {
+      mocks.registerEventMutateAsync.mockRejectedValue(new Error("sin red"));
+    }
+    renderSheet(makeTrip({ changePolicy: null }));
+    await saveReturn({});
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title,
+          description: expect.stringContaining(
+            "\nNo pudimos consultar el mapa. Se guarda una distancia estimada: 91.4 km.",
+          ),
+          variant: "warning",
+          duration: 10_000,
+        }),
+      ),
+    );
   });
 
   it("cerrar mientras consulta no guarda aunque llegue la respuesta", async () => {

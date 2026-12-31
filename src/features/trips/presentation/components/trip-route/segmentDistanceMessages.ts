@@ -1,7 +1,7 @@
 import type { SegmentDistanceResults } from "@shared/geolocation";
 
 import { tripDetailCopy } from "../../copy";
-import type { KeptManualSegments, SegmentDistancePlan } from "./segmentDistances";
+import type { ManualSegmentDistance, SegmentDistancePlan } from "./segmentDistances";
 import { formatRouteKm } from "./tripRouteDetailHelpers";
 
 const copy = tripDetailCopy.route.distance;
@@ -15,13 +15,41 @@ export type SegmentDistanceMessage = {
 
 type ChangedSegment = Exclude<SegmentDistancePlan, { kind: "keep" }>;
 
-function resultMessage(
+type UnlocatedSegment = Extract<ChangedSegment, { kind: "unlocated" }>;
+
+export function changedSegments(
+  plan: readonly SegmentDistancePlan[],
+): ChangedSegment[] {
+  return plan.filter((item): item is ChangedSegment => item.kind !== "keep");
+}
+
+export function manualChangedText(manual: ManualSegmentDistance): string {
+  return copy.manualChanged(
+    manual.fromLabel,
+    manual.toLabel,
+    formatRouteKm(manual.km),
+  );
+}
+
+/** Falta una ubicación: cuál y, si había km a mano, con cuáles se queda. */
+function unlocatedTexts(item: UnlocatedSegment): string[] {
+  const kept = item.manual.at(-1);
+  return [
+    ...(item.manual.length > 1 ? item.manual.map(manualChangedText) : []),
+    item.missing.length === 1
+      ? copy.locateOne(item.missing[0]!)
+      : copy.locateBoth,
+    ...(kept ? [copy.previousKept(formatRouteKm(kept.km))] : []),
+  ];
+}
+
+export function resultMessage(
   item: Extract<ChangedSegment, { kind: "query" | "ask" }>,
   results: SegmentDistanceResults,
   single: boolean,
 ): SegmentDistanceMessage | null {
   const result = results.get(item.key);
-  if (!result) return null;
+  if (!result || !(result.distanceKm > 0)) return null;
   const km = formatRouteKm(result.distanceKm);
   const fromMap = result.outcome === "map";
   if (!single) {
@@ -50,9 +78,7 @@ export function segmentDistanceMessages(
   isCalculating: boolean,
 ): SegmentDistanceMessage[] {
   if (plan.length === 0) return [{ tone: "plain", text: copy.locateBoth }];
-  const changed = plan.filter(
-    (item): item is ChangedSegment => item.kind !== "keep",
-  );
+  const changed = changedSegments(plan);
   const messages: SegmentDistanceMessage[] = [];
   const unlocated = new Set<string>();
   for (const item of changed) {
@@ -60,11 +86,7 @@ export function segmentDistanceMessages(
       const message = resultMessage(item, results, changed.length === 1);
       if (message) messages.push(message);
     } else if (item.kind === "unlocated") {
-      unlocated.add(
-        item.missing.length === 1
-          ? copy.locateOne(item.missing[0]!)
-          : copy.locateBoth,
-      );
+      unlocatedTexts(item).forEach((text) => unlocated.add(text));
     }
   }
   if (isCalculating) {
@@ -76,25 +98,42 @@ export function segmentDistanceMessages(
   ];
 }
 
-/** Aviso al guardar sin panel: solo si alguna distancia quedó estimada. */
-export function estimatedDistancesNote(
+const NOTE_MAX_SEGMENTS = 3;
+
+/**
+ * Aviso al guardar, un renglón por dato: las distancias que quedaron estimadas y los km
+ * a mano que se conservaron por falta de ubicación. Lo que se preguntó ya se dijo ahí.
+ */
+export function savedDistancesNote(
   plan: readonly SegmentDistancePlan[],
   results: SegmentDistanceResults,
-  kept: KeptManualSegments = new Set(),
 ): string | undefined {
   const estimated = plan.filter(
     (item) =>
-      (item.kind === "query" || item.kind === "ask") &&
-      !kept.has(item.key) &&
-      results.get(item.key)?.outcome !== "map",
+      item.kind === "query" && results.get(item.key)?.outcome !== "map",
+  ) as Extract<ChangedSegment, { kind: "query" }>[];
+  const texts = estimated.flatMap(
+    (item) => resultMessage(item, results, estimated.length === 1)?.text ?? [],
   );
-  if (estimated.length === 0) return undefined;
-  return estimated
-    .map((item) =>
-      item.kind === "query" || item.kind === "ask"
-        ? resultMessage(item, results, estimated.length === 1)?.text
-        : undefined,
-    )
-    .filter(Boolean)
-    .join(" ");
+  const kept = plan.flatMap((item) =>
+    item.kind === "unlocated" && item.manual.length > 0
+      ? unlocatedTexts(item)
+      : [],
+  );
+  const lines = [
+    ...(texts.length > 1 ? [copy.mapUnavailable] : []),
+    ...texts.slice(0, NOTE_MAX_SEGMENTS),
+    ...(texts.length > NOTE_MAX_SEGMENTS
+      ? [copy.more(texts.length - NOTE_MAX_SEGMENTS)]
+      : []),
+    ...new Set(kept),
+  ];
+  return lines.length > 0 ? lines.join("\n") : undefined;
+}
+
+/** Con nota, el aviso de guardado advierte y dura lo suficiente para leerla. */
+export function savedToastTone(note: string | undefined) {
+  return note
+    ? ({ variant: "warning", duration: 10_000 } as const)
+    : ({ variant: "success" } as const);
 }

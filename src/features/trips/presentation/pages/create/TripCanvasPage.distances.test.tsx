@@ -173,6 +173,8 @@ describe("reservar: distancia", () => {
         expect.objectContaining({
           title: canvasCopy.toast.tripReserved,
           description: distance.estimated("176.9"),
+          variant: "warning",
+          duration: 10_000,
         }),
       ),
     );

@@ -9,6 +9,7 @@ import {
   askedSegments,
   estimateSegments,
   planSegmentDistances,
+  questionKey,
   segmentsToQuery,
 } from "./segmentDistances";
 
@@ -125,7 +126,7 @@ describe("planSegmentDistances", () => {
     expect(askedSegments(planSegmentDistances(previous, next))).toMatchObject([
       {
         toLabel: "Planta Oriente",
-        manual: { fromLabel: "Patio Norte", toLabel: "Planta Sur", km: 205.3 },
+        manual: [{ fromLabel: "Patio Norte", toLabel: "Planta Sur", km: 205.3 }],
       },
     ]);
   });
@@ -238,8 +239,68 @@ describe("applySegmentDistances", () => {
 
   it("conserva el km a mano si la persona lo eligió", () => {
     expect(
-      applySegmentDistances(next, plan, results, new Set([key]))[1],
+      applySegmentDistances(
+        next,
+        plan,
+        results,
+        new Set([questionKey(askedSegments(plan)[0]!)]),
+      )[1],
     ).toMatchObject(withKm(205.3, "manual"));
+  });
+
+  describe("dos tramos a mano que se vuelven uno", () => {
+    const joined = (first: number, second: number, located = true) => {
+      const saved = [
+        stop("Patio Norte"),
+        stop("Bodega Centro", withKm(first, "manual")),
+        stop("Planta Sur", {
+          ...withKm(second, "manual"),
+          ...(located ? {} : { latitude: undefined, longitude: undefined }),
+        }),
+      ];
+      const after = [saved[0]!, saved[2]!];
+      return { after, plan: planSegmentDistances(saved, after) };
+    };
+
+    it("informa los dos km en orden de ruta y usa el nuevo, sin conservar", () => {
+      const { after, plan: joinedPlan } = joined(62.4, 118.3);
+      const [item, ...rest] = askedSegments(joinedPlan);
+      expect(rest).toEqual([]);
+      expect(item!.manual.map((manual) => manual.km)).toEqual([62.4, 118.3]);
+      expect(item!.canKeep).toBe(false);
+      expect(
+        applySegmentDistances(
+          after,
+          joinedPlan,
+          new Map([[item!.key, fromMap(176.9)]]),
+          new Set([questionKey(item!)]),
+        )[1],
+      ).toMatchObject(withKm(176.9, "mapbox_matrix"));
+    });
+
+    it("al quitar varias escalas seguidas informa todos los km a mano", () => {
+      const saved = [
+        stop("Patio Norte"),
+        stop("Bodega Centro", withKm(62.4, "manual")),
+        stop("Planta Oriente", withKm(80.1, "manual")),
+        stop("Planta Sur", withKm(45.2, "mapbox_matrix")),
+      ];
+      const [item] = askedSegments(
+        planSegmentDistances(saved, [saved[0]!, saved[3]!]),
+      );
+      expect(item!.manual.map((manual) => manual.km)).toEqual([62.4, 80.1]);
+      expect(item!.canKeep).toBe(false);
+    });
+
+    it("sin ubicación conserva el que llega a la parada", () => {
+      const { after, plan: joinedPlan } = joined(62.4, 118.3, false);
+      expect(joinedPlan).toMatchObject([
+        { kind: "unlocated", manual: [{ km: 62.4 }, { km: 118.3 }] },
+      ]);
+      expect(applySegmentDistances(after, joinedPlan, new Map())[1]).toMatchObject(
+        withKm(118.3, "manual"),
+      );
+    });
   });
 
   it("la vista previa estima solo los tramos nuevos, con un decimal", () => {

@@ -13,7 +13,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AlertCircle, Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { TripChangeDialogPendingError } from "@features/trips/application";
 import { useMediaQuery } from "@shared/hooks/useMediaQuery";
@@ -57,11 +57,13 @@ import {
   composerStopTypes,
   type ComposerWaypointOperations,
 } from "./buildReplaceStopsPayload";
+import { DistanceMessage } from "./DistanceMessage";
 import { ManualDistanceQuestions } from "./ManualDistanceQuestions";
 import { ownerTypesForRouteSlot, isAllowedRoutePickerItem } from "./routeAddressPickerOwnerTypes";
 import {
+  changedSegments,
+  manualChangedText,
   segmentDistanceMessages,
-  type SegmentDistanceMessage,
 } from "./segmentDistanceMessages";
 import {
   askedSegments,
@@ -70,7 +72,7 @@ import {
   type SegmentDistancePlan,
 } from "./segmentDistances";
 import type { AnsweredDistances } from "./useRouteDistances";
-import { formatRouteKm, type RouteStopCategory } from "./tripRouteDetailHelpers";
+import { type RouteStopCategory } from "./tripRouteDetailHelpers";
 
 const copy = tripDetailCopy.route;
 
@@ -199,30 +201,6 @@ function toPlaceFields(place: StopFormPlace): Partial<StopFormData> {
     latitude: place.latitude ?? undefined,
     longitude: place.longitude ?? undefined,
   };
-}
-
-function DistanceMessage({ message }: { message: SegmentDistanceMessage }) {
-  if (message.tone === "plain") return message.text;
-  const [before, after] = message.strong
-    ? message.text.split(message.strong)
-    : [message.text, ""];
-  return (
-    <span className="inline-flex items-start gap-1.5 align-top">
-      {message.tone === "calculating" ? (
-        <Loader2
-          className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
-          aria-hidden
-        />
-      ) : (
-        <AlertCircle className="h-4 w-4 shrink-0 text-warning" aria-hidden />
-      )}
-      <span>
-        {before}
-        {message.strong ? <b className="font-semibold">{message.strong}</b> : null}
-        {after}
-      </span>
-    </span>
-  );
 }
 
 /**
@@ -435,7 +413,10 @@ export function TripStopSearchConfirmSheet({
       (item) => !isKnown(item.key),
     );
     let found = results;
-    if (wanted.some((segment) => !isKnown(segmentPairKey(segment)))) {
+    const unseen = wanted.some(
+      (segment) => !isKnown(segmentPairKey(segment)),
+    );
+    if (unseen) {
       setIsWaiting(true);
       try {
         found = await resolve(wanted);
@@ -456,7 +437,7 @@ export function TripStopSearchConfirmSheet({
     }
     await onSubmit(data, {
       ...meta,
-      distances: { results: found, kept: keptManual },
+      distances: { results: found, kept: keptManual, unseen },
     });
   };
 
@@ -728,15 +709,16 @@ export function TripStopSearchConfirmSheet({
                 {copy.panel.searchFooterHint}
               </p>
             </div>
-            <SheetFooter className="shrink-0 flex-row justify-end gap-2 border-t bg-background px-6 py-4 sm:flex-row sm:space-x-0">
+            <SheetFooter className="shrink-0 flex-col justify-end gap-2 border-t bg-background px-6 py-4 sm:flex-row sm:space-x-0">
               <Button
                 type="button"
                 variant="outline"
+                className="h-11 sm:h-9"
                 onClick={() => onOpenChange(false)}
               >
                 {copy.action.cancel}
               </Button>
-              <Button type="button" disabled>
+              <Button type="button" className="h-11 sm:h-9" disabled>
                 {copy.action.continueSearch}
               </Button>
             </SheetFooter>
@@ -748,13 +730,8 @@ export function TripStopSearchConfirmSheet({
                 {messages.map((message) => message.text).join(" ")}
                 {asked
                   .filter((item) => results.has(item.key))
-                  .map(
-                    (item) =>
-                      ` ${copy.distance.manualChanged(
-                        item.manual.fromLabel,
-                        item.manual.toLabel,
-                        formatRouteKm(item.manual.km),
-                      )}`,
+                  .flatMap((item) =>
+                    item.manual.map((manual) => ` ${manualChangedText(manual)}`),
                   )}
               </p>
             ) : null}
@@ -791,6 +768,7 @@ export function TripStopSearchConfirmSheet({
                       results={results}
                       kept={keptManual}
                       onKeptChange={setKeptManual}
+                      showNewSegment={changedSegments(plan ?? []).length > 1}
                     />
                   </div>
                 ) : null

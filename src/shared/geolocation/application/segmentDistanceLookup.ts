@@ -31,8 +31,18 @@ export function segmentPairKey({
     .join(">");
 }
 
-function withOneDecimal(result: SegmentDistanceResult): SegmentDistanceResult {
-  return { ...result, distanceKm: Math.round(result.distanceKm * 10) / 10 };
+/** Un decimal. Un 0 del mapa no es una distancia: se usa la estimada. */
+function normalizeResult(
+  segment: MatrixSegmentInput,
+  result: SegmentDistanceResult,
+): SegmentDistanceResult {
+  if (!(result.distanceKm > 0)) {
+    return { ...estimateSegmentDistance(segment), outcome: "no_route" };
+  }
+  return {
+    ...result,
+    distanceKm: Math.max(Math.round(result.distanceKm * 10) / 10, 0.1),
+  };
 }
 
 function requestSegments(
@@ -75,7 +85,8 @@ export async function lookupSegmentDistances(
       inFlight.set(
         key,
         batch.then((results) => {
-          const result = withOneDecimal(
+          const result = normalizeResult(
+            segment,
             results[index] ?? estimateSegmentDistance(segment),
           );
           if (result.outcome === "map") {

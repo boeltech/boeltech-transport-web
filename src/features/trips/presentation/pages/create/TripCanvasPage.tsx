@@ -50,6 +50,7 @@ import {
   planSegmentDistances,
   segmentsToQuery,
 } from "../../components/trip-route/segmentDistances";
+import { savedToastTone } from "../../components/trip-route/segmentDistanceMessages";
 import { useRouteDistances } from "../../components/trip-route/useRouteDistances";
 import { ReservePedidoStep } from "./components/ReservePedidoStep";
 import { ReserveAsignarStep } from "./components/ReserveAsignarStep";
@@ -362,7 +363,7 @@ export function TripCanvasPage() {
       toast({
         title: copy.toast.tripReserved,
         description: resolved.note,
-        variant: "success",
+        ...savedToastTone(resolved.note),
       });
       if (result.warnings?.length) {
         for (const warning of result.warnings) {

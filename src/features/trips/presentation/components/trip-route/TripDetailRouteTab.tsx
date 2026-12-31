@@ -99,6 +99,7 @@ import {
 } from "./buildReplanStopsPayload";
 import { isTripStopImmutableMidTrip } from "./isStopImmutableMidTrip";
 import { planSegmentDistances } from "./segmentDistances";
+import { savedToastTone } from "./segmentDistanceMessages";
 import { useRouteDistances, type AnsweredDistances } from "./useRouteDistances";
 import {
   buildRouteDistanceSegments,
@@ -729,7 +730,7 @@ export function TripDetailRouteTab({
         meta,
         acceptedLoss,
       );
-      toast({ ...saved, variant: "success" });
+      toast({ ...saved, ...savedToastTone(saved.description) });
       setEndpointDraft({});
       setCaptureError(null);
       return true;
@@ -765,7 +766,7 @@ export function TripDetailRouteTab({
         meta,
         acceptedLoss,
       );
-      toast({ ...saved, variant: "success" });
+      toast({ ...saved, ...savedToastTone(saved.description) });
       setEndpointDraft({});
       setCaptureError(null);
       return true;

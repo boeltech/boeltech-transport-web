@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import type { CreateStopInput } from "@features/trips/domain";
 import {
@@ -17,7 +17,7 @@ import { Button } from "@shared/ui/button";
 
 import { tripDetailCopy } from "../../copy";
 import { ManualDistanceQuestions } from "./ManualDistanceQuestions";
-import { estimatedDistancesNote } from "./segmentDistanceMessages";
+import { savedDistancesNote } from "./segmentDistanceMessages";
 import {
   applySegmentDistances,
   askedSegments,
@@ -33,6 +33,8 @@ const copy = tripDetailCopy.route;
 export type AnsweredDistances = {
   readonly results: SegmentDistanceResults;
   readonly kept: KeptManualSegments;
+  /** Guardó sin alcanzar a ver el resultado: se dice en el aviso. */
+  readonly unseen?: boolean;
 };
 
 type OpenQuestion = {
@@ -52,6 +54,7 @@ export function useRouteDistances() {
     null,
   );
   const runRef = useRef(0);
+  const bodyId = useId();
 
   const answer = useCallback((kept: KeptManualSegments | null) => {
     const resolve = answerRef.current;
@@ -92,6 +95,9 @@ export function useRouteDistances() {
             answered.results,
             answered.kept,
           ),
+          note: answered.unseen
+            ? savedDistancesNote(plan, answered.results)
+            : undefined,
         };
       }
 
@@ -119,11 +125,7 @@ export function useRouteDistances() {
       }
       return {
         stops: applySegmentDistances(next, plan, results, kept),
-        // Lo que se preguntó ya se dijo en la pregunta.
-        note: estimatedDistancesNote(
-          plan.filter((item) => item.kind !== "ask"),
-          results,
-        ),
+        note: savedDistancesNote(plan, results),
       };
     },
     [],
@@ -137,18 +139,34 @@ export function useRouteDistances() {
       }}
     >
       <AlertDialogContent
-        aria-describedby={undefined}
+        // Sin opciones que elegir, el contenido se lee como descripción del diálogo.
+        aria-describedby={
+          question.asked.some((item) => !item.canKeep)
+            ? bodyId
+            : undefined
+        }
+        onOpenAutoFocus={(event) => {
+          // El foco va a la opción elegida para que se lea la pregunta completa.
+          const chosen = (
+            event.currentTarget as HTMLElement
+          ).querySelector<HTMLElement>("input:checked");
+          if (!chosen) return;
+          event.preventDefault();
+          chosen.focus();
+        }}
         className="max-h-[90dvh] overflow-y-auto"
       >
         <AlertDialogHeader className="text-left">
           <AlertDialogTitle>{copy.section.distances}</AlertDialogTitle>
         </AlertDialogHeader>
-        <ManualDistanceQuestions
-          asked={question.asked}
-          results={question.results}
-          kept={question.kept}
-          onKeptChange={(kept) => setQuestion({ ...question, kept })}
-        />
+        <div id={bodyId} className="min-w-0 space-y-4">
+          <ManualDistanceQuestions
+            asked={question.asked}
+            results={question.results}
+            kept={question.kept}
+            onKeptChange={(kept) => setQuestion({ ...question, kept })}
+          />
+        </div>
         <AlertDialogFooter className="gap-2 sm:space-x-0">
           <AlertDialogCancel className="mt-0 h-11 sm:h-9">
             {copy.action.cancel}
