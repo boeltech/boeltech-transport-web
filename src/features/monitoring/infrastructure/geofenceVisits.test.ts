@@ -8,6 +8,8 @@ vi.mock("@shared/api", async (importOriginal) => ({
 }));
 
 import {
+  PLACES,
+  unitId,
   VISIT_FILTERS,
   VISIT_ROWS,
   visitsEnvelope,
@@ -25,8 +27,8 @@ describe("entradas y salidas en monitoringApi", () => {
       }),
     );
     const list = await monitoringApi.getGeofenceVisits({
-      vehicleId: "v-V-15",
-      geofenceId: "g-vallarin",
+      vehicleId: unitId("V-15"),
+      geofenceId: PLACES.vallarin.geofence_id,
       type: "client",
       from: "2027-01-06",
       to: "2027-01-12",
@@ -36,8 +38,8 @@ describe("entradas y salidas en monitoringApi", () => {
 
     expect(client.get).toHaveBeenCalledWith("/monitoring/geofences/visits", {
       params: {
-        vehicle_id: "v-V-15",
-        geofence_id: "g-vallarin",
+        vehicle_id: unitId("V-15"),
+        geofence_id: PLACES.vallarin.geofence_id,
         type: "client",
         from: "2027-01-06",
         to: "2027-01-12",
@@ -48,9 +50,9 @@ describe("entradas y salidas en monitoringApi", () => {
     expect(list.items).toHaveLength(13);
     expect(list.items[0]).toEqual({
       id: "1",
-      vehicle: { id: "v-V-15", economicNumber: "V-15" },
+      vehicle: { id: unitId("V-15"), economicNumber: "V-15" },
       place: {
-        geofenceId: "g-vallarin",
+        geofenceId: PLACES.vallarin.geofence_id,
         name: "CEDIS Vallarín",
         type: "client",
         deleted: false,
@@ -91,11 +93,11 @@ describe("entradas y salidas en monitoringApi", () => {
       "/monitoring/geofences/visits/filters",
     );
     expect(options.vehicles).toContainEqual({
-      id: "v-V-14",
+      id: unitId("V-14"),
       economicNumber: "V-14",
     });
     expect(options.places).toContainEqual({
-      geofenceId: "g-olmo",
+      geofenceId: PLACES.olmo.geofence_id,
       name: "Pensión Olmo",
       type: "yard",
       deleted: true,

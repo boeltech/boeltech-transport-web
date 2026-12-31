@@ -12,6 +12,8 @@ import {
 } from "./visitFilters";
 
 const today = "2027-01-12";
+const UNIT = "0b0e7a52-6d0c-4c7e-9a51-3f1f3c2d9e10";
+const PLACE = "5f3b8c1e-2a47-4d3b-8e6f-7c9d0a1b2c3d";
 const read = (search: string) =>
   readVisitFilters(new URLSearchParams(search), today);
 
@@ -62,14 +64,14 @@ describe("periodo", () => {
 describe("filtros en la dirección", () => {
   it("ida y vuelta", () => {
     const filters: VisitFilters = {
-      vehicleId: "v-1",
-      geofenceId: "g-1",
+      vehicleId: UNIT,
+      geofenceId: PLACE,
       type: "yard",
       period: { kind: "custom", from: "2026-12-13", to: today },
     };
     const params = writeVisitFilters(filters, 2);
     expect(params.toString()).toBe(
-      "vehicle_id=v-1&geofence_id=g-1&type=yard&from=2026-12-13&to=2027-01-12&page=2",
+      `vehicle_id=${UNIT}&geofence_id=${PLACE}&type=yard&from=2026-12-13&to=2027-01-12&page=2`,
     );
     expect(readVisitFilters(params, today)).toEqual(filters);
     expect(writeVisitFilters(DEFAULT_VISIT_FILTERS).toString()).toBe("");
@@ -81,9 +83,21 @@ describe("filtros en la dirección", () => {
     "from=ayer&to=hoy",
     "from=2027-01-10&to=2027-02-01",
     "type=risk_zone",
+    "vehicle_id=no-es-id",
+    "geofence_id=123",
+    `vehicle_id=${UNIT}x`,
+    "vehicle_id=&geofence_id=",
   ])("%s abre en los valores iniciales", (search) => {
     expect(read(search)).toEqual(DEFAULT_VISIT_FILTERS);
     expect(hasVisitFilters(read(search))).toBe(false);
+  });
+
+  it("un id mal escrito no quita los demás filtros", () => {
+    expect(read(`vehicle_id=no-es-id&geofence_id=${PLACE}&period=30`)).toEqual({
+      ...DEFAULT_VISIT_FILTERS,
+      geofenceId: PLACE,
+      period: { kind: "last30" },
+    });
   });
 
   it("cambiar solo el periodo ya cuenta como filtro", () => {
@@ -95,11 +109,11 @@ describe("renglón de filtros", () => {
   const names = { unit: "V-14", place: "Planta Sur" };
   it.each([
     ["", "7 días · Todos los lugares"],
-    ["vehicle_id=v", "7 días · V-14"],
-    ["geofence_id=g", "7 días · Planta Sur"],
+    [`vehicle_id=${UNIT}`, "7 días · V-14"],
+    [`geofence_id=${PLACE}`, "7 días · Planta Sur"],
     ["type=client", "7 días · Tipo: Cliente"],
     [
-      "period=30&vehicle_id=v&geofence_id=g&type=client",
+      `period=30&vehicle_id=${UNIT}&geofence_id=${PLACE}&type=client`,
       "30 días · V-14 · Planta Sur · Tipo: Cliente",
     ],
     [

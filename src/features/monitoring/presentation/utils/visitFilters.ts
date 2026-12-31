@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   addCalendarDays,
   parseIsoDateParts,
@@ -73,7 +74,14 @@ export function visitRangeErrors(
   return null;
 }
 
-/** Filtros de la dirección. Un periodo que no se puede consultar se abre en «7 días». */
+/** El API rechaza un id que no sea UUID. */
+const readId = (value: string | null): string | null =>
+  z.uuid().safeParse(value).data ?? null;
+
+/**
+ * Filtros de la dirección. Un periodo que no se puede consultar se abre en «7 días» y un
+ * id mal escrito se ignora.
+ */
 export function readVisitFilters(
   params: URLSearchParams,
   today: string,
@@ -91,8 +99,8 @@ export function readVisitFilters(
     period = { kind: "custom", from, to };
   }
   return {
-    vehicleId: params.get("vehicle_id") || null,
-    geofenceId: params.get("geofence_id") || null,
+    vehicleId: readId(params.get("vehicle_id")),
+    geofenceId: readId(params.get("geofence_id")),
     type: type === "yard" || type === "client" ? type : null,
     period,
   };

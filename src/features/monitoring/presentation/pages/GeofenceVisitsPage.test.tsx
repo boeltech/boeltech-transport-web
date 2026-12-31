@@ -6,6 +6,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { createTestQueryClient } from "@/test/createTestQueryClient";
 import {
+  fixtureId,
+  PLACES,
+  unitId,
   VISIT_FILTERS,
   VISIT_ROWS,
   visitsEnvelope,
@@ -56,6 +59,9 @@ vi.mock("@shared/ui/form", async (importOriginal) => ({
 }));
 
 const PATH = "/monitoring/geofences/visits";
+const V14 = unitId("V-14");
+const OLMO = PLACES.olmo.geofence_id;
+const PLANTA_SUR = PLACES.plantaSur.geofence_id;
 const answer = (
   rows = VISIT_ROWS,
   overrides: Partial<ApiGeofenceVisitsEnvelope> = {},
@@ -167,15 +173,15 @@ describe("GeofenceVisitsPage", () => {
     await user.click(screen.getByRole("button", { name: "30 días" }));
     await waitFor(() =>
       expect(lastQuery()).toMatchObject({
-        vehicleId: "v-V-14",
-        geofenceId: "g-olmo",
+        vehicleId: V14,
+        geofenceId: OLMO,
         type: "client",
         from: "2026-12-14",
         to: "2027-01-12",
       }),
     );
     expect(router.state.location.search).toBe(
-      "?vehicle_id=v-V-14&geofence_id=g-olmo&type=client&period=30",
+      `?vehicle_id=${V14}&geofence_id=${OLMO}&type=client&period=30`,
     );
     expect(screen.getByRole("button", { name: "30 días" })).toHaveAttribute(
       "aria-pressed",
@@ -183,14 +189,15 @@ describe("GeofenceVisitsPage", () => {
     );
     await pick(user, "Unidad", "Todas");
     await waitFor(() => expect(lastQuery().vehicleId).toBeUndefined());
-  });
+    // Son muchos clics: con la máquina cargada pasa de los 5 s normales.
+  }, 15_000);
 
   it("abre filtrada desde la tarjeta GPS o la ficha del lugar", async () => {
-    renderPage("?vehicle_id=v-V-14&geofence_id=g-planta-sur");
+    renderPage(`?vehicle_id=${V14}&geofence_id=${PLANTA_SUR}`);
     await screen.findByTestId("visits-table");
     expect(api.getGeofenceVisits.mock.calls[0]?.[0]).toMatchObject({
-      vehicleId: "v-V-14",
-      geofenceId: "g-planta-sur",
+      vehicleId: V14,
+      geofenceId: PLANTA_SUR,
       ...WEEK,
     });
     await waitFor(() =>
@@ -249,7 +256,7 @@ describe("GeofenceVisitsPage", () => {
   it("en celular el panel no consulta hasta «Aplicar» y el renglón dice lo puesto", async () => {
     env.width = 390;
     const user = userEvent.setup();
-    renderPage("?vehicle_id=v-V-14");
+    renderPage(`?vehicle_id=${V14}`);
     const summary = await screen.findByTestId("visits-filters-summary");
     await waitFor(() => expect(summary).toHaveTextContent("7 días · V-14"));
     const calls = api.getGeofenceVisits.mock.calls.length;
@@ -272,8 +279,8 @@ describe("GeofenceVisitsPage", () => {
       "13 dic 2026 a 12 ene 2027 · V-14 · Planta Sur · Tipo: Cliente",
     );
     expect(lastQuery()).toMatchObject({
-      vehicleId: "v-V-14",
-      geofenceId: "g-planta-sur",
+      vehicleId: V14,
+      geofenceId: PLANTA_SUR,
       type: "client",
       from: "2026-12-13",
       to: "2027-01-12",
@@ -382,7 +389,7 @@ describe("GeofenceVisitsPage", () => {
   it("si fallan las opciones, la lista sirve y se pueden volver a pedir", async () => {
     api.getGeofenceVisitFilters.mockRejectedValue(new Error("500"));
     const user = userEvent.setup();
-    renderPage("?vehicle_id=v-otra");
+    renderPage(`?vehicle_id=${fixtureId(998)}`);
     const error = await screen.findByTestId("visits-options-error");
     expect(error).toHaveTextContent(
       "No se pudieron cargar todas las opciones de Unidad y Lugar.",
@@ -400,9 +407,23 @@ describe("GeofenceVisitsPage", () => {
     );
   });
 
+  it("un id mal escrito en la dirección se ignora: lista completa, sin error", async () => {
+    renderPage("?vehicle_id=no-es-id&geofence_id=123");
+    await screen.findByTestId("visits-table");
+    expect(lastQuery()).toMatchObject(WEEK);
+    expect(lastQuery().vehicleId).toBeUndefined();
+    expect(lastQuery().geofenceId).toBeUndefined();
+    expect(screen.getByRole("combobox", { name: "Unidad" })).toHaveTextContent(
+      "Todas",
+    );
+    expect(screen.getByRole("combobox", { name: "Lugar" })).toHaveTextContent(
+      "Todos",
+    );
+  });
+
   it("en celular el renglón dice qué filtro ya no existe", async () => {
     env.width = 390;
-    renderPage("?vehicle_id=v-otra&geofence_id=g-otra");
+    renderPage(`?vehicle_id=${fixtureId(998)}&geofence_id=${fixtureId(999)}`);
     await waitFor(() =>
       expect(screen.getByTestId("visits-filters-summary")).toHaveTextContent(
         "7 días · Unidad no disponible · Lugar no disponible",

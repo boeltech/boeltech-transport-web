@@ -34,6 +34,13 @@ const approx = (
   approximate: true,
   not_before: central(day, notBefore),
 });
+/** Los ids son UUID, como en el API: la página ignora los que no lo son. */
+export const fixtureId = (n: number): string =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+/** «V-14» → id que termina en 14. */
+export const unitId = (unit: string): string =>
+  fixtureId(Number(unit.slice(2)));
+
 const place = (
   id: string,
   name: string,
@@ -42,18 +49,18 @@ const place = (
 ): ApiGeofenceVisitPlace => ({ geofence_id: id, name, type, deleted });
 
 export const PLACES = {
-  vallarin: place("g-vallarin", "CEDIS Vallarín", "client"),
-  plantaSur: place("g-planta-sur", "Planta Sur", "client"),
-  patioNorte: place("g-patio-norte", "Patio Norte", "yard"),
-  taller: place("g-taller", "Taller Central", "yard"),
-  olmo: place("g-olmo", "Pensión Olmo", "yard", true),
-  dosArcos: place("g-dos-arcos", "CEDIS Dos Arcos", "client"),
-  arroyo: place("g-arroyo", "Bodega Arroyo", "client"),
-  mezquital: place("g-mezquital", "Planta Mezquital", "client"),
-  quelite: place("g-quelite", "Terminal Quelite", "client"),
-  saltillo: place("g-saltillo", "Patio Saltillo", "yard"),
-  tresCerros: place("g-tres-cerros", "Planta Tres Cerros", "client"),
-  laurel: place("g-laurel", "Patio Laurel", "yard"),
+  vallarin: place(fixtureId(101), "CEDIS Vallarín", "client"),
+  plantaSur: place(fixtureId(102), "Planta Sur", "client"),
+  patioNorte: place(fixtureId(103), "Patio Norte", "yard"),
+  taller: place(fixtureId(104), "Taller Central", "yard"),
+  olmo: place(fixtureId(105), "Pensión Olmo", "yard", true),
+  dosArcos: place(fixtureId(106), "CEDIS Dos Arcos", "client"),
+  arroyo: place(fixtureId(107), "Bodega Arroyo", "client"),
+  mezquital: place(fixtureId(108), "Planta Mezquital", "client"),
+  quelite: place(fixtureId(109), "Terminal Quelite", "client"),
+  saltillo: place(fixtureId(110), "Patio Saltillo", "yard"),
+  tresCerros: place(fixtureId(111), "Planta Tres Cerros", "client"),
+  laurel: place(fixtureId(112), "Patio Laurel", "yard"),
 };
 
 function visit(
@@ -64,7 +71,7 @@ function visit(
 ): ApiGeofenceVisit {
   return {
     id,
-    vehicle: { id: `v-${unit}`, economic_number: unit },
+    vehicle: { id: unitId(unit), economic_number: unit },
     place: visitPlace,
     status: "exited",
     entry: null,
@@ -199,7 +206,7 @@ export const VISIT_FILTERS: ApiGeofenceVisitFiltersResponse = {
   vehicles: [
     "V-02", "V-03", "V-04", "V-05", "V-06", "V-08", "V-09",
     "V-10", "V-11", "V-12", "V-14", "V-15", "V-16",
-  ].map((unit) => ({ id: `v-${unit}`, economic_number: unit })),
+  ].map((unit) => ({ id: unitId(unit), economic_number: unit })),
   places: Object.values(PLACES)
     .filter((p) => p !== PLACES.laurel)
     .sort((a, b) => a.name.localeCompare(b.name, "es")),
