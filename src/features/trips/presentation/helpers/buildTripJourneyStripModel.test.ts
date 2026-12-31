@@ -8,6 +8,7 @@ import {
 } from "@features/trips/test/closedTripFixture";
 import {
   EMPTY_TIME,
+  mx,
   pendingReport,
   registeredTime,
 } from "@features/trips/test/stopTimesFixture";
@@ -179,6 +180,13 @@ describe("buildTripJourneyStripModel", () => {
   });
 });
 
+/** El encabezado usa la hora del navegador: la prueba vale en cualquier zona. */
+function shown(clock: string) {
+  const date = new Date(mx(clock));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(date.getDate())} ene, ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
 describe("origen de la hora en el encabezado", () => {
   /** Como lo arma la página: la duración sale del mismo viaje. */
   function closedFacts(fields: Partial<Trip>) {
@@ -203,7 +211,7 @@ describe("origen de la hora en el encabezado", () => {
     );
     expect(fact("arrival")).toMatchObject({
       label: "Llegada",
-      value: "12 ene, 15:30",
+      value: shown("15:30"),
       source: null,
       detail: "10 min después",
     });
@@ -216,12 +224,12 @@ describe("origen de la hora en el encabezado", () => {
   ])("%s: etiqueta, diferencia y duración", (_name, fields) => {
     const { fact } = closedFacts(fields);
     expect(fact("departure")).toMatchObject({
-      value: "12 ene, 07:30",
+      value: shown("07:30"),
       source: null,
-      detail: "Programada 07:00",
+      detail: `Programada ${shown("07:00").slice(-5)}`,
     });
     expect(fact("arrival")).toMatchObject({
-      value: "12 ene, 18:30",
+      value: shown("18:30"),
       source: "Hora del cierre",
       detail: "190 min después",
     });
@@ -235,19 +243,19 @@ describe("origen de la hora en el encabezado", () => {
         ...atClose("trip_close"),
         report: pendingReport({ status: "unconfirmed" }),
       },
-      "12 ene, 10:15",
+      shown("10:15"),
       "Llegada sin confirmar",
     ],
     [
       "calculada",
       atClose("calculated_at_close"),
-      "12 ene, 18:30",
+      shown("18:30"),
       "Calculada al cerrar",
     ],
     [
       "por revisar",
       { ...EMPTY_TIME, report: pendingReport() },
-      "12 ene, 10:15",
+      shown("10:15"),
       "Llegada por revisar",
     ],
   ])("%s: etiqueta, sin diferencia ni duración", (_name, time, value, source) => {
@@ -261,7 +269,7 @@ describe("origen de la hora en el encabezado", () => {
       closedTripFields(registeredTime("15:30", "Irene Salas"), EMPTY_TIME),
     );
     expect(fact("departure")).toMatchObject({
-      value: "12 ene, 07:00",
+      value: shown("07:00"),
       detail: "Programada",
     });
     expect(fact("route").detail).not.toMatch(/hrs/);
@@ -274,9 +282,9 @@ describe("origen de la hora en el encabezado", () => {
       ...fields,
       stops: fields.stops?.map((stop) => ({ ...stop, times: undefined })),
     });
-    expect(fact("departure").value).toBe("12 ene, 07:10");
+    expect(fact("departure").value).toBe(shown("07:10"));
     expect(fact("arrival")).toMatchObject({
-      value: "12 ene, 18:30",
+      value: shown("18:30"),
       source: null,
       detail: "190 min después",
     });
