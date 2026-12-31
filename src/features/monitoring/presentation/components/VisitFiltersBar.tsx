@@ -68,6 +68,7 @@ function CustomPeriod({ filters, today, onChange }: VisitFiltersProps) {
       <PopoverContent
         align="end"
         className="w-[24rem] space-y-4"
+        collisionPadding={24}
         aria-label={copy.custom}
         onPointerDownOutside={preventCloseIfDateCalendar}
         onFocusOutside={preventCloseIfDateCalendar}

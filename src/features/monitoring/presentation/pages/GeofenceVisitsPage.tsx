@@ -333,7 +333,7 @@ export function GeofenceVisitsPage() {
         {optionsQuery.isError && !hasFailed && !isFirstUse ? (
           <p
             role="alert"
-            className="flex flex-wrap items-center gap-x-2 text-[13px]"
+            className="flex flex-wrap items-center gap-x-2 text-balance text-[13px]"
             data-testid="visits-options-error"
           >
             {copy.filters.loadError}
