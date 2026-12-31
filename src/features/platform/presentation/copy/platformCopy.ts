@@ -1,4 +1,5 @@
 import { BRAND } from "@shared/ui/brand";
+import { closeExternalCopy } from "./closeExternalCopy";
 
 /** Cuándo se vuelve a consultar en el SAT la factura anterior; sin dato, la espera larga. */
 export const originalCheckWhen = (minutes: number | null | undefined) =>
@@ -1501,6 +1502,8 @@ export const platformCopy = {
       error: "No se pudo anular el cobro",
       voidedTitle: "El cobro se anuló",
       voidedPending: "La cancelación ante el SAT quedó pendiente y se reintenta sola.",
+      heldSubstitute:
+        "No se puede corregir este cobro: su factura está detenida y no se timbrará sola. La anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Si existe y está bien, usa «Cerrar sin timbrar». Si no existe, el propietario de la plataforma puede revisar si se libera. No la liberes si sabes que tiene un error: consulta a tu contador.",
       openInvoice: "Abrir factura",
       /** El cobro se corrigió, pero su factura no se timbró. */
       correctedHeld: {
@@ -1521,66 +1524,20 @@ export const platformCopy = {
       hasStampedPayments:
         "No se puede anular: este cobro ya tiene un pago. Si hay que devolver el dinero de un pago con tarjeta, haz la devolución en Stripe; la nota de crédito se genera sola. Si pagó por transferencia, pide a tu contador que haga la nota de crédito.",
     },
-    closeExternal: {
-      title: (folio: string | null) =>
-        folio
-          ? `Cerrar la factura del cobro ${folio} sin timbrarla`
-          : "Cerrar la factura del cobro sin timbrarla",
-      submit: "Cerrar sin timbrar",
-      submitting: "Cerrando…",
-      cancel: "Cancelar",
-      changesLabel: "Qué cambia",
-      changes: [
-        "La factura detenida se cierra y no se timbra, aunque se corrija el RFC.",
-        "El cobro queda como Facturado por fuera, con el folio fiscal que captures.",
-        "Si después hay una devolución, la nota de crédito la hace tu contador.",
-      ],
-      keepsLabel: "Qué no cambia",
-      keeps: [
-        "El cobro sigue pagado.",
-        "La factura hecha a mano no se modifica ni se revisa en el SAT.",
-      ],
-      irreversibleTitle: "No se puede deshacer",
-      irreversibleText: "Revisa el folio fiscal: no se puede cambiar después.",
-      uuid: "Folio fiscal (UUID) de la factura hecha a mano",
-      uuidError: "Escribe el folio fiscal completo, con guiones.",
-      reason: "Motivo",
-      reasonAuditHint: "queda en Auditoría",
-      reasonError: "Escribe el motivo, de 10 a 500 caracteres.",
-      confirmCheck: "Entiendo que esta factura no se podrá timbrar.",
-      confirmError: "Confirma que entiendes que esta factura no se podrá timbrar.",
-      success: "Factura cerrada sin timbrar",
-      creditNotesDiscarded: (n: number) =>
-        n === 1
-          ? "Había una nota de crédito pendiente y se descartó. Pide a tu contador que la haga a mano."
-          : `Había ${n} notas de crédito pendientes y se descartaron. Pide a tu contador que las haga a mano.`,
-      closed: (date: string, uuid: string) =>
-        `Esta factura se cerró sin timbrar el ${date}. El cobro se facturó a mano con el folio fiscal ${uuid}. Si hay una devolución, la nota de crédito la hace tu contador.`,
-    },
-    /**
-     * Textos temporales mientras «Cerrar sin timbrar» no cubra este caso. Al publicarlo se
-     * cambian por los definitivos, ya aprobados (software-factory, pedido
-     * 2026-12-21-facturas-saas-boeltech, textos-hs83-liberar-temporales.md):
-     * - otherInvoiceStep (B3): ¿Ya hay otra factura vigente y correcta de este cobro? No timbres esta: usa «Cerrar sin timbrar» con el folio fiscal de la otra.
-     * - readOnly (B7): Puedes reunir el acuse y la búsqueda en el SAT. Liberar o cerrar lo hace el propietario de la plataforma.
-     * - releaseHint (B11): Elige según lo que viste en el SAT.
-     * - substitutedReason (D1): No se puede liberar: el acuse dice que otra factura sustituye a la anterior. Búscala con ese folio. Si es de este cobro y está bien, usa «Cerrar sin timbrar». Si no, consulta a tu contador.
-     * - otherActive (D4): No se puede liberar: quedarían dos facturas del mismo cobro. Si la otra está bien, usa «Cerrar sin timbrar». Si tiene un error, consulta a tu contador.
-     * - rfcChanged (F4): El RFC de la cuenta no es el de la factura anterior, así que esta no se puede liberar. Si el de la cuenta está mal, corrígelo primero. Si el correcto es el nuevo, tu contador hace la factura a mano, con relación 04 a la anterior, y después usas «Cerrar sin timbrar».
-     */
+    closeExternal: closeExternalCopy,
     heldCfdi: {
       otherInvoiceStep:
-        "¿Ya hay otra factura vigente y correcta de este cobro? No timbres esta: déjala detenida, guarda el folio fiscal de la otra y atiende el cobro a mano con tu contador. Si la otra es a crédito, cada pago lleva un complemento hecho a mano, a más tardar el día 5 del mes siguiente al pago. La consola no te avisará.",
+        "¿Ya hay otra factura vigente y correcta de este cobro? No timbres esta: usa «Cerrar sin timbrar» con el folio fiscal de la otra.",
       readOnly:
-        "Puedes reunir el acuse y la búsqueda en el SAT. Liberar lo hace el propietario de la plataforma.",
+        "Puedes reunir el acuse y la búsqueda en el SAT. Liberar o cerrar lo hace el propietario de la plataforma.",
       releaseHint:
-        "Libérala solo si se cumple el paso 2.",
+        "Elige según lo que viste en el SAT.",
       substitutedReason:
-        "No se puede liberar: el acuse dice que otra factura sustituye a la anterior. Búscala con ese folio. Esta sigue detenida: atiende el cobro a mano con tu contador.",
+        "No se puede liberar: el acuse dice que otra factura sustituye a la anterior. Búscala con ese folio. Si es de este cobro y está bien, usa «Cerrar sin timbrar». Si no, consulta a tu contador.",
       otherActive:
-        "No se puede liberar: quedarían dos facturas del mismo cobro. Esta sigue detenida: atiende el cobro a mano con tu contador.",
+        "No se puede liberar: quedarían dos facturas del mismo cobro. Si la otra está bien, usa «Cerrar sin timbrar». Si tiene un error, consulta a tu contador.",
       rfcChanged:
-        "El RFC de la cuenta no es el de la factura anterior, así que esta no se puede liberar. Si el de la cuenta está mal, corrígelo primero. Si el correcto es el nuevo, tu contador hace la factura a mano, con relación 04 a la anterior, y esta sigue detenida. Si esa factura es a crédito, cada pago lleva un complemento hecho a mano, a más tardar el día 5 del mes siguiente al pago. La consola no te avisará.",
+        "El RFC de la cuenta no es el de la factura anterior, así que esta no se puede liberar. Si el de la cuenta está mal, corrígelo primero. Si el correcto es el nuevo, tu contador hace la factura a mano, con relación 04 a la anterior, y después usas «Cerrar sin timbrar».",
     },
     releaseCfdi: {
       heldTitle: "Factura detenida",

@@ -8,6 +8,7 @@ import {
   type AccountExternalComplements,
   type ChargeCardPause,
   type ChargeExternalComplement,
+  type CoexistingComplement,
   type ExternalComplementBasis,
   type ExternalComplementBrief,
   type ExternalComplementDetail,
@@ -108,12 +109,33 @@ export function mapRegisteredExternalComplements(raw: unknown): RegisteredExtern
   });
 }
 
+function coexisting(v: unknown): CoexistingComplement | null {
+  const raw = obj(v);
+  const uuid = str(raw?.uuid);
+  if (!raw || !uuid) return null;
+  return {
+    uuid,
+    status: str(raw.status) ?? "",
+    amountCents: num(raw.amount_cents) ?? 0,
+    coveredFolios: ids(raw.covered_folios),
+    coveredInvoices: list(raw.covered_invoices).flatMap((entry) => {
+      const i = obj(entry);
+      return i ? [{ chargeFolio: str(i.charge_folio), uuid: str(i.uuid), paidCents: num(i.paid_cents) }] : [];
+    }),
+    creditPaidCents: num(raw.credit_paid_cents) ?? 0,
+  };
+}
+
 export function mapChargeExternalComplement(raw: unknown): ChargeExternalComplement | null {
   const c = obj(raw);
   if (!c || !str(c.id)) return null;
   const folio = obj(c.current_folio);
   const uuid = str(folio?.uuid);
-  return { ...brief(c), currentFolio: uuid ? { uuid, issuedOn: str(folio?.issued_on) } : null };
+  return {
+    ...brief(c),
+    currentFolio: uuid ? { uuid, issuedOn: str(folio?.issued_on) } : null,
+    coexistsWith: coexisting(c.coexists_with),
+  };
 }
 
 export function mapChargeCardPause(raw: unknown): ChargeCardPause | null {
@@ -161,6 +183,14 @@ function folio(v: unknown): ExternalComplementFolio | null {
   };
 }
 
+/** La API manda el historial del más reciente al más antiguo. */
+function removedFolio(v: unknown): ExternalComplementDetail["removedFolio"] {
+  const last = list(v).map(obj).find((f) => obj(f?.voided));
+  const uuid = str(last?.uuid);
+  const cause = obj(last?.voided)?.cause;
+  return uuid && (cause === "capture_error" || cause === "complement_invalid") ? { uuid, cause } : null;
+}
+
 export function mapExternalComplementDetail(data: unknown): ExternalComplementDetail {
   const raw = obj(data) ?? {};
   const payment = obj(raw.payment);
@@ -180,6 +210,9 @@ export function mapExternalComplementDetail(data: unknown): ExternalComplementDe
       reference: str(payment?.reference),
     },
     currentFolio: folio(raw.current_folio),
+    coexistsWith: coexisting(raw.coexists_with),
+    removedFolio: removedFolio(raw.folios),
+    cancelledComplementUuids: list(raw.cancelled_complements).flatMap((c) => str(obj(c)?.uuid) ?? []),
     replacesUuid: str(raw.replaces_uuid),
     issuedOnMin: str(raw.issued_on_min),
   };

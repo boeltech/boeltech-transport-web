@@ -1,6 +1,7 @@
 import { apiClient, type ApiSingleResponse } from "@shared/api";
 import type {
   CaptureExternalFolioPayload,
+  CoexistingSatStatus,
   ExternalComplementDetail,
   VoidExternalFolioPayload,
 } from "../domain/externalComplements";
@@ -23,11 +24,37 @@ export const platformExternalComplementsApi = {
         issued_on: payload.issuedOn,
         issued_by_name: payload.issuedByName,
         files_location: payload.filesLocation,
+        ...(payload.amountCents === undefined ? {} : { amount_cents: payload.amountCents }),
         confirmed: true,
       },
       SCOPE,
     );
     return mapExternalComplementDetail(response.data);
+  },
+
+  /** Consulta en el SAT el del sistema. */
+  checkSat: async (id: string): Promise<{ detail: ExternalComplementDetail; sat: CoexistingSatStatus }> => {
+    const { data } = await apiClient.post<ApiSingleResponse<{ sat_check?: { result?: string } | null }>>(
+      `${path(id)}/check-sat`,
+      {},
+      SCOPE,
+    );
+    const detail = mapExternalComplementDetail(data);
+    const result = data.sat_check?.result;
+    const status = detail.coexistsWith?.status;
+    // Si ya se pidió cancelarlo, la API no le pregunta al SAT y manda `not_needed`.
+    const cancelling = status === "cancel_requested" || status === "cancel_pending";
+    return {
+      detail,
+      sat:
+        status === "cancelled"
+          ? "cancelled"
+          : cancelling
+            ? "in_process"
+            : result === "valid" || result === "cancelled" || result === "in_process"
+              ? result
+              : "unconfirmed",
+    };
   },
 
   voidFolio: async (payload: VoidExternalFolioPayload): Promise<ExternalComplementDetail> => {

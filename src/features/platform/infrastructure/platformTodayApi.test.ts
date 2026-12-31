@@ -107,6 +107,8 @@ describe("mapPlatformTodayItem · hold_reason", () => {
       deadline: "2027-01-05",
       daysLeft: 2,
     });
+    const coexisting = { ...raw, facts: { ...raw.facts, coexists_active: true } };
+    expect(mapPlatformTodayItem(coexisting as never).facts.externalComplement?.coexistsActive).toBe(true);
     expect(mapPlatformTodayItem({ ...raw, facts: { card_paused: true } } as never).facts).toMatchObject({
       cardPaused: true,
     });

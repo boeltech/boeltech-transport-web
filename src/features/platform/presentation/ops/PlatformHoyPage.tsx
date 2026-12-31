@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { isPlatformOwner } from "../../domain/entities";
-import type { ExternalComplementBrief } from "../../domain/externalComplements";
 import type {
   PlatformToday,
   PlatformTodayItem,
@@ -198,8 +197,16 @@ function TodayItemAction({
 }
 
 /** «2 facturas · lo hace Laura Ortiz · vence en 2 días», con el plazo resaltado si urge. */
-function ComplementReason({ complement }: { complement: ExternalComplementBrief }) {
+function ComplementReason({ complement }: { complement: NonNullable<PlatformTodayItem["facts"]["externalComplement"]> }) {
   const { status } = complement;
+  if (complement.coexistsActive) {
+    return (
+      <>
+        {opsExternalComplementCopy.invoices(complement.invoiceCount)} ·{" "}
+        {opsExternalComplementCopy.coexists.today(complement.deadline, status === "overdue")}
+      </>
+    );
+  }
   const due = dueText(complement);
   return (
     <>

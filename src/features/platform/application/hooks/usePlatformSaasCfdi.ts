@@ -2,15 +2,16 @@ import { useMutation, useQuery, useQueryClient, type UseMutationOptions } from "
 import { SEND_ONCE } from "@shared/api/sendOnce";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import { platformAccountQueryKeys } from "../../domain/accounts";
+import type { PlatformSaasCfdiCloseExternalInput } from "../../domain/externalClose";
 import {
   platformSaasCfdiQueryKeys,
   type PlatformEmitterUpdateInput,
   type PlatformFiscalReceiverInput,
   type PlatformSaasCfdiCancelRetryResult,
-  type PlatformSaasCfdiCloseExternalInput,
   type PlatformSaasCfdiReleaseInput,
 } from "../../domain/saasCfdi";
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
+import { refreshCharges } from "./refreshCharges";
 
 export const usePlatformInvoiceCfdis = (
   tenantId: string | null,
@@ -138,19 +139,30 @@ export const useRequeuePlatformSaasCfdiAfterOps = (
   });
 };
 
+/** Se lee cada vez que se abre la hoja: el pago y sus complementos pueden haber cambiado. */
+export const usePlatformExternalClosePreview = (cfdiId: string) =>
+  useQuery({
+    queryKey: platformSaasCfdiQueryKeys.externalClose(cfdiId),
+    queryFn: () => platformSaasCfdiApi.getExternalClose(cfdiId),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+export const useCheckPlatformExternalClose = () =>
+  useMutation({
+    ...SEND_ONCE,
+    mutationFn: ({ cfdiId, receiverRfc }: { cfdiId: string; receiverRfc: string }) =>
+      platformSaasCfdiApi.checkExternalClose(cfdiId, receiverRfc),
+  });
+
 export const useClosePlatformSaasCfdiExternally = () => {
   const queryClient = useQueryClient();
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
-    void queryClient.invalidateQueries({ queryKey: ["platform", "ar"] });
-    void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
-    void queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
-  };
   return useMutation({
     ...SEND_ONCE,
     mutationFn: ({ cfdiId, input }: { cfdiId: string; input: PlatformSaasCfdiCloseExternalInput }) =>
       platformSaasCfdiApi.closeExternal(cfdiId, input),
-    onSuccess: refresh,
+    onSuccess: () => refreshCharges(queryClient),
     onError: (error) => {
       // Un 409 dice que la factura ya no está como se ve en pantalla, salvo si el folio está repetido.
       if (
@@ -158,7 +170,7 @@ export const useClosePlatformSaasCfdiExternally = () => {
         error.status === 409 &&
         error.code !== "SAAS_CFDI_EXTERNAL_UUID_IN_USE"
       ) {
-        refresh();
+        refreshCharges(queryClient);
       }
     },
   });

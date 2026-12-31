@@ -5,6 +5,7 @@ import type { PlatformSaasInvoiceDetail, PlatformSaasInvoiceEvent } from "../../
 import type { ChargeExternalComplement } from "../../domain/externalComplements";
 import type { PlatformSaasCfdiDetail } from "../../domain/saasCfdi";
 import type { ChargeAction, ChargeActionId } from "./chargeActions";
+import { coexistingNote, externalComplementNote, pendingComplementNote } from "./externalCloseNotes";
 import {
   chargeActionText,
   chargeBlockText,
@@ -184,14 +185,24 @@ export function ChargePaymentsPanel({
 /** El complemento que alguien hace a mano y cubre este cobro. */
 function ExternalComplementRow({
   complement,
+  closedInvoice,
+  owner,
   onView,
 }: {
   complement: ChargeExternalComplement;
+  /** Este cobro es el que se facturó por fuera. */
+  closedInvoice: PlatformSaasCfdiDetail["externalInvoice"];
+  owner: boolean;
   onView: () => void;
 }) {
   const text = opsExternalComplementCopy.document;
   const { status, currentFolio, deadline } = complement;
   const captured = status === "captured";
+  const pendingNote =
+    !captured && (complement.coexistsWith || closedInvoice?.paymentMethod === "PPD")
+      ? pendingComplementNote(complement, closedInvoice?.closedByName ?? null, owner)
+      : null;
+  const coexisting = coexistingNote(complement);
   const overdue = status === "overdue" && deadline !== null;
   const Icon = OPS_STATUS_ICON[captured ? "ok" : overdue ? "danger" : "neutral"];
   return (
@@ -200,12 +211,12 @@ function ExternalComplementRow({
         <p className="m-0 font-medium">{text.name}</p>
         <p
           className="m-0 flex items-start gap-1.5 text-[13px]"
-          style={{ color: overdue ? "var(--ops-danger)" : "var(--ops-fg)" }}
+          style={{ color: overdue && !pendingNote ? "var(--ops-danger)" : "var(--ops-fg)" }}
         >
           <Icon
             className="ops-status-icon mt-0.5 shrink-0"
             strokeWidth={2}
-            style={captured ? { color: "var(--ops-ok)" } : undefined}
+            style={captured ? { color: "var(--ops-ok)" } : overdue ? { color: "var(--ops-danger)" } : undefined}
             aria-hidden
           />
           {captured ? (
@@ -219,6 +230,8 @@ function ExternalComplementRow({
                 </span>
               ) : null}
             </span>
+          ) : pendingNote ? (
+            <span className="min-w-0 [overflow-wrap:anywhere]">{pendingNote}</span>
           ) : overdue ? (
             <span>{text.overdue(deadline)}</span>
           ) : hasResponsible(complement) ? (
@@ -240,6 +253,9 @@ function ExternalComplementRow({
             </span>
           )}
         </p>
+        {coexisting ? (
+          <p className="ops-charge-meta m-0 [overflow-wrap:anywhere]">{coexisting}</p>
+        ) : null}
       </div>
       <div className="ops-charge-row-actions">
         <OpsButton variant="outline" size="sm" onClick={onView}>
@@ -334,6 +350,8 @@ export function ChargeDocumentsPanel({
             const name = chargeDocumentName(doc.kind);
             const folio = formatSaasCfdiSeriesFolio(doc.series, doc.folio);
             const label = [name, folio].filter(Boolean).join(" ");
+            // El pendiente va en su propio renglón, junto a su botón.
+            const complementNote = externalComplement ? null : externalComplementNote(doc, canMutate);
             return (
               <li key={doc.id} className="ops-charge-row">
                 <div className="ops-charge-row-main">
@@ -347,6 +365,9 @@ export function ChargeDocumentsPanel({
                       {line}
                       {uuid ? <span className="ops-font-mono [overflow-wrap:anywhere]"> {uuid}</span> : null}
                     </p>
+                  ) : null}
+                  {complementNote ? (
+                    <p className="ops-charge-meta m-0">{complementNote}</p>
                   ) : null}
                 </div>
                 <div className="ops-charge-row-actions">
@@ -387,6 +408,8 @@ export function ChargeDocumentsPanel({
           {externalComplement ? (
             <ExternalComplementRow
               complement={externalComplement}
+              closedInvoice={documents.find((doc) => doc.externalInvoice)?.externalInvoice ?? null}
+              owner={canMutate}
               onView={() => onViewComplement(externalComplement.id)}
             />
           ) : awaitsPaymentComplement ? (

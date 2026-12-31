@@ -1,5 +1,6 @@
 /** Complemento que alguien hace a mano: su hoja y cómo se nombra en las demás pantallas. */
 import type { ExternalComplementBrief, ExternalComplementStatus } from "../../domain/externalComplements";
+import type { ComplementTerm } from "../copy/closeExternalCopy";
 import { formatCollectionsCents, formatDeadlineDay } from "./opsCollectionsCopy";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -31,6 +32,8 @@ export function hasResponsible(c: Pick<ExternalComplementBrief, "responsibleName
 
 const madeByHand = (n: number) =>
   n === 1 ? "el complemento de esta factura" : `un solo complemento con estas ${n} facturas`;
+
+const termText = ({ deadline, overdue }: ComplementTerm) => `El plazo ${overdue ? "venció" : "vence"} el ${deadline}`;
 
 const SAME_DATE = "Vuelve a quedar pendiente en Hoy, con la misma fecha";
 
@@ -172,6 +175,47 @@ export const opsExternalComplementCopy = {
       title: (deadline: string | null) =>
         deadline ? `${SAME_DATE}: ${formatDeadlineDay(deadline)}` : SAME_DATE,
       body: "El sistema no cancela nada en el SAT.",
+    },
+  },
+  /** Se conserva junto con el que emitió el sistema para ese pago. */
+  coexists: {
+    /** Hoy: ya se hizo; solo falta el folio. */
+    today: (deadline: string | null, overdue: boolean) =>
+      `falta el folio${deadline ? ` · ${overdue ? "venció" : "vence"} el ${formatDeadlineDay(deadline)}` : ""}`,
+    checking: "Comprobando en el SAT el complemento del sistema…",
+    /** El del sistema está cancelado y se quitó el folio del hecho a mano. */
+    removed: {
+      complement_invalid: (uuid: string, removedUuid: string) =>
+        `El complemento del sistema, ${uuid}, ya está cancelado. Revisa en el SAT si ya se hizo otro a mano con todas las facturas. Si no, el nuevo debe sustituir a los dos anteriores, con relación 04 a cada folio: el del sistema y el hecho a mano que se quitó, ${removedUuid}. Pasa los dos folios a quien lo hará. Si el hecho a mano que se quitó sigue vigente, se cancela después, con motivo 01 y el folio del nuevo.`,
+      capture_error: (uuid: string) =>
+        `El complemento del sistema, ${uuid}, ya está cancelado. Busca el folio correcto del hecho a mano y revisa su XML. Si incluye todas las facturas, captura ese folio y no hagas otro. Si le falta alguna, no lo captures ni lo canceles: avisa a soporte técnico para que lo revise un contador.`,
+    },
+    /** En partes: el folio y el monto no se cortan entre renglones. */
+    valid: {
+      before: "El sistema ya emitió un complemento de ese pago: ",
+      amount: ", por ",
+      folios: (folios: string) => `. Cubre ${folios} y no incluye la factura hecha por fuera.`,
+    },
+    cancelled: (uuid: string, folios: string) =>
+      `El complemento del sistema, ${uuid}, ya está cancelado y cubría las demás facturas de ese pago. Captura este folio solo si el hecho a mano las incluye todas: la factura hecha por fuera y ${folios}. Si le falta alguna, no lo captures ni lo canceles: avisa a soporte técnico para que lo revise un contador.`,
+    inProcess: (uuid: string, term: ComplementTerm) =>
+      `Todavía no se puede capturar el folio: el SAT muestra en proceso de cancelación el complemento del sistema, ${uuid}. Inténtalo más tarde. ${termText(term)}: si no puedes esperar, avisa a soporte técnico para que lo revise un contador.`,
+    unconfirmed: (uuid: string, term: ComplementTerm) =>
+      `Todavía no se puede capturar el folio: el SAT no confirmó el complemento del sistema, ${uuid}. Inténtalo más tarde. ${termText(term)}: si no puedes esperar, avisa a soporte técnico.`,
+    sumMatches: (sum: string) => `Con el del sistema suma ${sum}: cuadra con lo pagado de estas facturas.`,
+    sumMismatch: (sum: string, paid: string) =>
+      `No se guardó el folio. Los dos suman ${sum}, pero de estas facturas se pagó ${paid}. Revisa el monto en el XML.`,
+    sumMismatchGuide:
+      "Si el hecho a mano incluye todas las facturas y sustituye al del sistema (relación 04), vuelve cuando el SAT muestre «Cancelado» el del sistema. En otro caso, o si el cliente rechazó la cancelación, no canceles ninguno: avisa a soporte técnico para que lo revise un contador.",
+    confirmValid:
+      "Revisé hoy en el SAT que el complemento hecho a mano está vigente. En su XML revisé que el emisor y el cliente son los de la factura hecha por fuera; que la incluye, con su importe, la fecha y la forma reales del pago, y que no incluye las que ya cubre el del sistema.",
+    confirmCancelled: (folios: string) =>
+      `Revisé hoy en el SAT que el complemento está vigente. En su XML revisé que el emisor y el cliente son los de la factura hecha por fuera, y que la incluye junto con las facturas a crédito de ${folios}, con sus importes, la fecha y la forma reales del pago.`,
+    voidHelp:
+      "Las demás facturas de ese pago están en el complemento del sistema. No hagas otro ni canceles ninguno todavía: avisa a soporte técnico para que lo revise un contador.",
+    voided: {
+      title: "Folio quitado",
+      description: "Avisa a soporte técnico para que lo revise un contador antes de hacer otro o cancelar.",
     },
   },
   /** Cobranza: insignia del renglón. */

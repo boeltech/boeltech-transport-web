@@ -61,9 +61,11 @@ describe("Cobrar con tarjeta", () => {
     expect(screen.queryByTestId("ops-charge-external-credit")).toBeNull();
   });
 
-  it("si se pausó después de abrirla, lo dice y refresca la lista", async () => {
-    const message = "La tarjeta está en pausa para este cobro. Quita la pausa primero.";
-    mocks.charge.mockRejectedValue(new ApiError(message, 409, "SAAS_CHARGE_PAUSED"));
+  it.each([
+    ["SAAS_CHARGE_PAUSED", "La tarjeta está en pausa para este cobro. Quita la pausa primero."],
+    ["SAAS_CHARGE_TRANSFER_IN_REVIEW", "Hay una transferencia por confirmar. Revísala antes de cobrar."],
+  ])("%s después de abrirla: lo dice y refresca la lista", async (code, message) => {
+    mocks.charge.mockRejectedValue(new ApiError(message, 409, code));
     const { user, invalidate } = setup(null);
     await user.click(screen.getByRole("button", { name: "Confirmar cobro" }));
     await waitFor(() => expect(JSON.stringify(mocks.toast.mock.calls)).toContain(message));

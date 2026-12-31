@@ -38,7 +38,10 @@ import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import { formatCollectionsCents, formatCollectionsDate } from "./opsCollectionsCopy";
 import { originalCheckWhen, platformCopy } from "../copy/platformCopy";
+import { closedCfdiNotes } from "./externalCloseNotes";
 import { OpsCloseExternalCfdiSheet } from "./OpsCloseExternalCfdiSheet";
+import { OpsExternalComplementSheet } from "./OpsExternalComplementSheet";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 import { OpsReleaseCfdiSheet } from "./OpsReleaseCfdiSheet";
 import { OpsSaasCfdiCancellation } from "./OpsSaasCfdiCancellation";
@@ -505,6 +508,7 @@ export function OpsSaasCfdiSheet({
   const [fiscalOpen, setFiscalOpen] = useState(false);
   const [closeExternalOpen, setCloseExternalOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
+  const [complementId, setComplementId] = useState<string | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   // Al volver, el teclado sigue en la factura y no al inicio de la página.
   const refocusSheet = () => setTimeout(() => sheetRef.current?.focus());
@@ -519,6 +523,10 @@ export function OpsSaasCfdiSheet({
   const handleReleaseOpenChange = (next: boolean) => {
     setReleaseOpen(next);
     if (!next) refocusSheet();
+  };
+  const closeComplement = () => {
+    setComplementId(null);
+    refocusSheet();
   };
   const [busy, setBusy] = useState(false);
 
@@ -617,7 +625,9 @@ export function OpsSaasCfdiSheet({
   // Detenida y liberable, aunque hoy algo impida liberarla. Con un API anterior, nunca.
   const isHeld = Boolean(primary?.canRelease);
   const account = usePlatformAccount(
-    open && (isCancelReview || isHeld) && accountId ? accountId : "",
+    open && accountId && (isCancelReview || isHeld || primary?.canCloseExternal || closeExternalOpen)
+      ? accountId
+      : "",
   );
   const accountName = account.data?.displayName ?? primary?.releasePreview?.legalName ?? null;
   const chargeStatus = primary?.charge?.status;
@@ -659,7 +669,7 @@ export function OpsSaasCfdiSheet({
         open={open}
         onOpenChange={(next) => {
           // Estas hojas se abren encima y le quitan el foco: no es salir de la factura.
-          if (!next && (fiscalOpen || closeExternalOpen || releaseOpen)) return;
+          if (!next && (fiscalOpen || closeExternalOpen || releaseOpen || complementId)) return;
           onOpenChange(next);
         }}
       >
@@ -780,10 +790,26 @@ export function OpsSaasCfdiSheet({
                                     ? platformCopy.ar.closeExternal.closed(
                                         formatCollectionsDate(primary.externalInvoice.closedAt),
                                         primary.externalInvoice.uuid,
+                                        primary.externalInvoice.paymentMethod,
                                       )
                                     : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS."))}
                       </p>
                     )}
+                    {closedCfdiNotes(primary, canMutate).map((note) => (
+                      <p key={note} className="m-0 mt-1.5 ops-type-caption ops-text-muted">
+                        {note}
+                      </p>
+                    ))}
+                    {primary.externalComplement ? (
+                      <OpsButton
+                        variant="outline"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => setComplementId(primary.externalComplement!.id)}
+                      >
+                        {opsExternalComplementCopy.view}
+                      </OpsButton>
+                    ) : null}
                   </div>
                 </div>
               )}
@@ -882,7 +908,7 @@ export function OpsSaasCfdiSheet({
                 <p className="ops-label m-0 mb-1">
                   Receptor{" "}
                   <span className="font-normal ops-text-muted">
-                    · {primary.receiverSnapshot ? "copia al timbrar" : "aún no se congela"}
+                    · {primary.receiverSnapshot ? "copia al emitir" : "aún no se congela"}
                   </span>
                 </p>
                 <p className="m-0 text-[13px]">{receiverLine(primary.receiverSnapshot)}</p>
@@ -1051,7 +1077,8 @@ export function OpsSaasCfdiSheet({
       {canMutate && primary ? (
         <OpsCloseExternalCfdiSheet
           cfdiId={primary.id}
-          folio={folio}
+          folio={folio ?? primary.charge?.folio ?? null}
+          accountName={accountName}
           open={closeExternalOpen}
           onOpenChange={handleCloseExternalOpenChange}
         />
@@ -1070,6 +1097,8 @@ export function OpsSaasCfdiSheet({
           blockedCode={primary.releaseBlockedCode}
         />
       ) : null}
+
+      <OpsExternalComplementSheet complementId={complementId} onClose={closeComplement} canMutate={canMutate} />
 
       {accountId ? (
         <OpsFiscalReceiverSheet

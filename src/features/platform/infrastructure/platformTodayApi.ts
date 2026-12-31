@@ -115,6 +115,7 @@ export function mapPlatformTodayItem(raw: ApiPlatformTodayItem): PlatformTodayIt
       responsibleAssumed: f.responsible_assumed === true,
       deadline: strOrNull(f.deadline) ?? null,
       daysLeft: num(f.days_left) ?? null,
+      ...(f.coexists_active === true ? { coexistsActive: true } : {}),
     };
   }
   if (f.card_paused === true) facts.cardPaused = true;

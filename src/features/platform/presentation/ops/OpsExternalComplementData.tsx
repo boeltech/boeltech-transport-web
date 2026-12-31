@@ -16,22 +16,32 @@ export function OpsDataRows({ rows }: { rows: readonly ComplementDataRow[] }) {
   );
 }
 
-export function OpsExternalComplementData({ id, data }: { id?: string; data: ComplementData }) {
+export function OpsExternalComplementData({
+  id,
+  data,
+  testId = "ops-external-complement-data",
+}: {
+  id?: string;
+  data: ComplementData;
+  testId?: string;
+}) {
   return (
     <div
       id={id}
       className="flex flex-col gap-3 rounded-[3px] border border-[var(--ops-border)] bg-[var(--ops-surface)] p-3"
-      data-testid="ops-external-complement-data"
+      data-testid={testId}
     >
-      <div className="flex flex-col gap-0.5">
-        <p className="m-0 text-[13px] font-semibold">{opsExternalComplementCopy.data.amount}</p>
-        <p className="ops-font-mono m-0 text-[20px] font-semibold leading-[1.3]">{data.amount}</p>
-        {data.deposit ? <p className="m-0 text-[13px]">{data.deposit}</p> : null}
-      </div>
+      {data.amount === null ? null : (
+        <div className="flex flex-col gap-0.5">
+          <p className="m-0 text-[13px] font-semibold">{opsExternalComplementCopy.data.amount}</p>
+          <p className="ops-font-mono m-0 text-[20px] font-semibold leading-[1.3]">{data.amount}</p>
+          {data.deposit ? <p className="m-0 text-[13px]">{data.deposit}</p> : null}
+        </div>
+      )}
       {data.groups.map((group) => (
         <div
           key={`${group.folio ?? ""}${group.title}`}
-          className="flex flex-col gap-1.5 border-t border-[var(--ops-border-subtle)] pt-3"
+          className="flex flex-col gap-1.5 border-t border-[var(--ops-border-subtle)] pt-3 first:border-t-0 first:pt-0"
         >
           <p className="m-0 break-words text-[13px] font-semibold">
             {group.folio ? (
