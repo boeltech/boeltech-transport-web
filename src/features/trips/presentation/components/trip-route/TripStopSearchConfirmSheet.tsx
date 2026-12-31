@@ -30,7 +30,7 @@ import {
 } from "@shared/ui/sheet";
 import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
-import { tripDetailCopy } from "../../copy";
+import { tripDetailCopy, wizardCopy } from "../../copy";
 import {
   StopFormSheet,
   type StopFormSheetProps,
@@ -200,6 +200,7 @@ function seedFromLocationValue(
   category: RouteStopCategory,
   value: LocationValue,
   waypointOps?: ComposerWaypointOperations,
+  appointment?: Pick<StopFormData, "appointmentFrom" | "appointmentTo">,
 ): StopFormData {
   const item =
     locationValueToAddressSearchListItem(value) ??
@@ -224,6 +225,8 @@ function seedFromLocationValue(
         item?.locationName?.trim() ||
         slice.locationName ||
         "",
+      // Cambiar de lugar no borra la cita: la hoja pregunta si sigue vigente.
+      ...appointment,
     }),
     stopCategory: category,
     stopType: composerStopTypes(category, waypointOps),
@@ -325,6 +328,9 @@ export function TripStopSearchConfirmSheet({
   const [waypointPickup, setWaypointPickup] = useState(true);
   const [waypointDelivery, setWaypointDelivery] = useState(false);
   const [waypointOpsError, setWaypointOpsError] = useState<string | null>(null);
+  const [keptAppointment, setKeptAppointment] =
+    useState<Pick<StopFormData, "appointmentFrom" | "appointmentTo">>();
+  const [addressReplaced, setAddressReplaced] = useState(false);
   const wasOpenRef = useRef(false);
   const isWaypointSearch =
     resolvedCategory === "waypoint" && mode === "create";
@@ -336,6 +342,8 @@ export function TripStopSearchConfirmSheet({
       setStep(initialStep);
       setConfirmSeed(initialData);
       setFormSessionKey((key) => key + 1);
+      setKeptAppointment(undefined);
+      setAddressReplaced(false);
       const types = initialData?.stopType ?? [];
       setWaypointPickup(
         types.includes("pickup") ||
@@ -455,8 +463,10 @@ export function TripStopSearchConfirmSheet({
         resolvedCategory,
         value,
         resolvedCategory === "waypoint" ? waypointOps : undefined,
+        keptAppointment,
       ),
     );
+    setAddressReplaced(true);
     setStep("confirm");
   };
 
@@ -470,8 +480,10 @@ export function TripStopSearchConfirmSheet({
           geolocationPending: true,
         },
         resolvedCategory === "waypoint" ? waypointOps : undefined,
+        keptAppointment,
       ),
     );
+    setAddressReplaced(true);
     setStep("confirm");
   };
 
@@ -639,9 +651,17 @@ export function TripStopSearchConfirmSheet({
               description={panelDescription}
               variant="inline"
               anatomy="flat"
-              onChangeLocation={() => setStep("search")}
+              onChangeLocation={(appointment) => {
+                setKeptAppointment(appointment);
+                setStep("search");
+              }}
+              addressReplaced={addressReplaced}
               selectionConfirm="immediate"
-              primaryActionLabel={primaryActionForCategory(resolvedCategory)}
+              primaryActionLabel={
+                mode === "edit"
+                  ? wizardCopy.route.stopForm.action.save
+                  : primaryActionForCategory(resolvedCategory)
+              }
               consequences={renderConsequences}
               hideChromeHeader
             />

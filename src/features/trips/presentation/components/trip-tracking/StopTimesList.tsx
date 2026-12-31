@@ -22,6 +22,7 @@ import {
   stopPlaceName,
   type StopTimeState,
 } from "../../helpers/stopTimeDisplay";
+import { StopPunctualityLine } from "../trip-appointment/StopAppointmentText";
 import { StopTimeLink } from "./StopTimeLink";
 import { StopTimeUnderReviewNotice } from "./StopTimeNotice";
 
@@ -219,6 +220,12 @@ export function StopTimesList({
     );
   };
 
+  const punctuality = <StopPunctualityLine punctuality={stop.punctuality} />;
+  // La puntualidad va antes del aviso que la explica.
+  const firstUnderReview = KINDS.find(
+    (kind) => resolveStopTimeDisplay(stop, kind)?.state === "under_review",
+  );
+
   return (
     <div
       className="space-y-1.5 focus:outline-none"
@@ -226,10 +233,12 @@ export function StopTimesList({
       tabIndex={-1}
     >
       {KINDS.map((kind) => (
-        <div key={kind} className="empty:hidden">
+        <div key={kind} className="space-y-1.5 empty:hidden">
+          {kind === firstUnderReview ? punctuality : null}
           {renderTime(kind)}
         </div>
       ))}
+      {firstUnderReview ? null : punctuality}
       {KINDS.map((kind) => (
         <div key={kind} className="empty:hidden">
           {renderRepeated(kind)}

@@ -8,8 +8,10 @@ import {
   tripQueryKeys,
   type CorrectStopTimeInput,
   type ResolveStopTimeReportAction,
+  type SetStopAppointmentInput,
 } from "@features/trips/domain";
 import { trackingRepository } from "@features/trips/infrastructure";
+import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 
 import { refetchTripTrackingViews } from "./syncTripDetailFromTimeline";
@@ -41,6 +43,20 @@ export function useCorrectStopTime(tripId: string) {
   return useMutation({
     mutationFn: ({ stopId, ...input }: CorrectStopTimeInput & { stopId: string }) =>
       trackingRepository.correctStopTime(tripId, stopId, input),
+    onSuccess: () => refreshTripTimes(queryClient, tripId),
+    onError: (error) => refreshAfterRejection(queryClient, tripId, error),
+  });
+}
+
+/** Cambia o quita solo la cita de una parada; no pasa por el motor de edición. */
+export function useSetStopAppointment(tripId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      stopId,
+      ...input
+    }: SetStopAppointmentInput & { stopId: string }) =>
+      tripsApi.setStopAppointment(tripId, stopId, input),
     onSuccess: () => refreshTripTimes(queryClient, tripId),
     onError: (error) => refreshAfterRejection(queryClient, tripId, error),
   });

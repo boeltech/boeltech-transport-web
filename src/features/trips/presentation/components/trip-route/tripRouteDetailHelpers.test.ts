@@ -330,6 +330,7 @@ describe("tripRouteDetailHelpers", () => {
     expect(formatted).not.toBe("—");
     expect(formatted).toMatch(/2026/);
     expect(formatted).toMatch(/may/i);
+    expect(formatted).toMatch(/, 14:57$/);
   });
 
   it("exposes time field visibility by route category", () => {

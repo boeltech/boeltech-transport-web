@@ -15,6 +15,7 @@ import {
 } from "@features/trips/application";
 import {
   isTripChangeEngineOn,
+  stopsReportAppointments,
   type CreateStopInput,
   type Trip,
   type TripCargo,
@@ -833,6 +834,7 @@ function PlanReturnSheetBody({
         keepBillingCollapsed
         requireDestinationEstimatedArrival={false}
         requireOperableDomicileDespiteAddressId
+        showAppointment={stopsReportAppointments(orderedStops)}
         initialData={{
           stopCategory: "destination",
           stopType: ["destination", "delivery"],

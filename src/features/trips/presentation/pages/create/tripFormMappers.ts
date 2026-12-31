@@ -53,6 +53,12 @@ export function mapTripToWizardFormValues(trip: Trip): TripWizardFormValues {
     estimatedArrival: stop.estimatedArrival
       ? utcIsoToLocalInput(stop.estimatedArrival.toISOString())
       : undefined,
+    appointmentFrom: stop.appointmentFrom
+      ? utcIsoToLocalInput(stop.appointmentFrom.toISOString())
+      : undefined,
+    appointmentTo: stop.appointmentTo
+      ? utcIsoToLocalInput(stop.appointmentTo.toISOString())
+      : undefined,
   }));
 
   const mappedCargos = (trip.cargos || []).map((cargo) => ({

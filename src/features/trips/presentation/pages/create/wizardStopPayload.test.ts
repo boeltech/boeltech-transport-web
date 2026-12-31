@@ -39,6 +39,27 @@ function baseStop(over: Partial<WizardStopRow> = {}): WizardStopRow {
   };
 }
 
+describe("mapWizardStopsToCreateInput · cita del cliente", () => {
+  it("manda la cita en hora de México; sin cita no manda las claves", () => {
+    const [withTo, onlyFrom, none] =
+      mapWizardStopsToCreateInput([
+      baseStop({
+        appointmentFrom: "2027-01-12T11:00:00",
+        appointmentTo: "2027-01-12T12:00:00",
+      }),
+      baseStop({ appointmentFrom: "2027-01-12T11:00:00" }),
+      baseStop(),
+    ]) ?? [];
+    expect(withTo).toMatchObject({
+      appointmentFrom: "2027-01-12T17:00:00.000Z",
+      appointmentTo: "2027-01-12T18:00:00.000Z",
+    });
+    expect(onlyFrom).toMatchObject({ appointmentTo: null });
+    expect(none).not.toHaveProperty("appointmentFrom");
+    expect(none).not.toHaveProperty("appointmentTo");
+  });
+});
+
 describe("buildTripEndpointSummary", () => {
   it("uses catalog address label but never locationName as city (F9h)", () => {
     const id = "6cc9d220-c5a4-4671-9f52-68f0af3b32a8";

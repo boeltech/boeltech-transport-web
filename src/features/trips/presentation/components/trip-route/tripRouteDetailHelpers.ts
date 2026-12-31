@@ -13,12 +13,13 @@ import {
   type TripStop,
   type TripStatusType,
 } from "@features/trips/domain";
-import { formatDateTime } from "@shared/utils/dateUtils";
+import { formatDate } from "@shared/utils/dateUtils";
 
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { progressCopy } from "../../copy/tripDetail/progressCopy";
 import { routeCopy } from "../../copy/tripDetail/routeCopy";
 import {
+  formatStopClock,
   resolveStopTimeDisplay,
   stopTimeSourceLabel,
 } from "../../helpers/stopTimeDisplay";
@@ -254,9 +255,10 @@ export function getStopTimeFieldsVisibility(
   return { showArrival: true, showDeparture: true };
 }
 
+/** «12 ene 2027, 13:00»: 24 h de México, para comparar con la cita del renglón siguiente. */
 export function formatStopTimeForDisplay(date?: Date | null): string {
-  if (!date) return "—";
-  return formatDateTime(date.toISOString());
+  if (!date || Number.isNaN(date.getTime())) return "—";
+  return `${formatDate(date.toISOString())}, ${formatStopClock(date)}`;
 }
 
 export type TripScheduleTimes = {

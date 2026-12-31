@@ -100,6 +100,10 @@ vi.mock("@features/trips/application", () => ({
     mutateAsync: mocks.mutateAsyncUpdateTrip,
     isPending: false,
   }),
+  useSetStopAppointment: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
   useReplanTripStops: () => ({
     mutateAsync: vi.fn(),
     isPending: false,

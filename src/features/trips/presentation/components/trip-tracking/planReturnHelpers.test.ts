@@ -267,6 +267,43 @@ describe("planReturnHelpers", () => {
     expect(badge?.label).toMatch(/a bordo/i);
   });
 
+  it("el regreso no hereda la carga y las demás paradas van con id y sin reenviar su cita", () => {
+    const appointmentFrom = new Date("2027-01-12T11:00:00-06:00");
+    const withAppointment = { ...origin, appointmentFrom, appointmentTo: null };
+    const pending = buildPlanReturnPendingStops({
+      orderedStops: [origin, saltillo, { ...torreon, appointmentFrom }],
+      returnDestination: destinationFromPickupStop(withAppointment),
+      timing: "at_end",
+      hasPendingDeliveries: true,
+    });
+    const added = pending.find((p) => !p.id);
+    expect(added).toBeDefined();
+    expect(added?.sourceStopId).toBeUndefined();
+    expect(pending.some((p) => p.id === "torreon")).toBe(true);
+    for (const stop of pending) {
+      expect(stop).not.toHaveProperty("appointmentFrom");
+      expect(stop).not.toHaveProperty("appointmentTo");
+    }
+  });
+
+  it("si el regreso «Otra ubicación» trae cita, la manda", () => {
+    const appointmentFrom = "2027-01-12T17:00:00.000Z";
+    const pending = buildPlanReturnPendingStops({
+      orderedStops: [origin, saltillo, torreon],
+      returnDestination: destinationFromCreateInput({
+        ...destinationFromPickupStop(origin).createInput,
+        appointmentFrom,
+        appointmentTo: null,
+      }),
+      timing: "before_next",
+      hasPendingDeliveries: true,
+    });
+    expect(pending.filter((p) => "appointmentFrom" in p)).toEqual([
+      expect.objectContaining({ appointmentFrom, appointmentTo: null }),
+    ]);
+    expect(pending.find((p) => !p.id)?.appointmentFrom).toBe(appointmentFrom);
+  });
+
   it("buildPlanReturnPendingStops at_end demotes destination and inserts return", () => {
     const dest = destinationFromPickupStop(origin);
     const pending = buildPlanReturnPendingStops({

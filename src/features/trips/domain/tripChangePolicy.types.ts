@@ -68,6 +68,8 @@ export type TripChangePreview = {
 export type TripChangeMutationMeta = {
   reason?: string;
   expectedUpdatedAt?: string;
+  /** La persona ya aceptó perder las citas que la API nombró. */
+  confirmLostAppointments?: boolean;
 };
 
 export function isTripChangeEngineOn(

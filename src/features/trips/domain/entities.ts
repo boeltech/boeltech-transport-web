@@ -24,6 +24,7 @@ import type {
   TripOperationalOutcomeType,
   TripRouteTypeValue,
 } from "./enums";
+import type { StopPunctuality } from "./stopAppointment";
 import type { StopTimes } from "./stopTimes";
 import type { TripChangePolicy } from "./tripChangePolicy.types";
 
@@ -569,6 +570,10 @@ export interface TripStop {
   readonly actualDeparture: Date | null;
   /** Origen de cada hora y lo que mandó el conductor. Ausente en API anteriores. */
   readonly times?: StopTimes | null;
+  /** Cita del cliente. Ausente si la API no la manda a este rol. */
+  readonly appointmentFrom?: Date | null;
+  readonly appointmentTo?: Date | null;
+  readonly punctuality?: StopPunctuality | null;
 
   // Estado
   readonly status: StopStatusValue;
@@ -983,4 +988,10 @@ export interface TripOpsDaySummary {
   };
   readonly items: readonly TripOpsDayItem[];
   readonly nextTrip?: TripOpsDayItem;
+  /** Citas (paradas) vencidas sin llegada. Ausente si la API no la manda. */
+  readonly overdueAppointments?: {
+    count: number;
+    oldestDueAt: string | null;
+    oldestTripId: string | null;
+  };
 }

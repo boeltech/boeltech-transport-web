@@ -69,6 +69,8 @@ export type StopDialogFormValues = {
   contactPhone: string;
   notes: string;
   estimatedArrival?: string;
+  appointmentFrom?: string;
+  appointmentTo?: string;
   distanceFromPreviousKm?: number;
   distanceSource?: TripStopFormValues["distanceSource"];
   distanceProvider?: TripStopFormValues["distanceProvider"];
@@ -153,6 +155,9 @@ export function getEmptyStopDialogValues(): StopDialogFormValues {
     contactPhone: "",
     notes: "",
     estimatedArrival: undefined,
+    // Vacío y no `undefined`: react-hook-form volvería a poner el valor inicial.
+    appointmentFrom: "",
+    appointmentTo: "",
     distanceFromPreviousKm: undefined,
     distanceSource: undefined,
     distanceProvider: undefined,
@@ -381,6 +386,8 @@ export function tripStopToDialogValues(stop: Partial<StopFormData>): StopDialogF
     contactPhone: stop.contactPhone ?? "",
     notes: stop.notes ?? "",
     estimatedArrival: stop.estimatedArrival,
+    appointmentFrom: stop.appointmentFrom ?? "",
+    appointmentTo: stop.appointmentTo ?? "",
     distanceFromPreviousKm: stop.distanceFromPreviousKm,
     distanceSource: stop.distanceSource,
     distanceProvider: stop.distanceProvider,
@@ -426,6 +433,8 @@ export function dialogToStopFormData(v: StopDialogFormValues): StopFormData {
     contactPhone: v.contactPhone || undefined,
     notes: v.notes || undefined,
     estimatedArrival: v.estimatedArrival,
+    appointmentFrom: v.appointmentFrom || undefined,
+    appointmentTo: v.appointmentTo || undefined,
     distanceFromPreviousKm: v.distanceFromPreviousKm,
     distanceSource: v.distanceSource,
     distanceProvider: v.distanceProvider,
@@ -482,6 +491,8 @@ export function mergeDialogWithClientCatalog(
     remitentePartnerId: w.remitentePartnerId,
     destinatarioPartnerId: w.destinatarioPartnerId,
     estimatedArrival: w.estimatedArrival,
+    appointmentFrom: w.appointmentFrom || undefined,
+    appointmentTo: w.appointmentTo || undefined,
     distanceFromPreviousKm: w.distanceFromPreviousKm,
     distanceSource: w.distanceSource,
     distanceProvider: w.distanceProvider,

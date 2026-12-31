@@ -34,6 +34,7 @@ import {
   compareAttentionRows,
   formatApprovalsBreakdown,
   formatDocumentExpiryBreakdown,
+  formatOverdueAppointmentsBreakdown,
   formatOverdueTripsBreakdown,
   type AttentionArea,
   type AttentionRowId,
@@ -192,6 +193,37 @@ export function useDashboardAttention(options: { showFinance: boolean }) {
             ctaLabel: def.ctaLabel,
             href: "/trips?overdue=1",
             labelDetail: "viajes con retraso",
+          });
+          break;
+        }
+        case "overdue_appointments": {
+          if (!canReadTrips) break;
+          const overdue = opsDay.data?.overdueAppointments;
+          // La API no lo manda a quien no ve citas.
+          if (!overdue) break;
+          if (overdue.count <= 0) {
+            out.push({ kind: "clear", id: def.id, title: def.title });
+            break;
+          }
+          out.push({
+            kind: "ok",
+            id: def.id,
+            title: def.title,
+            area: def.area,
+            urgency: def.urgency,
+            count: overdue.count,
+            value: String(overdue.count),
+            breakdown: formatOverdueAppointmentsBreakdown(overdue.oldestDueAt),
+            ctaLabel: def.ctaLabel,
+            // No hay filtro de citas: el de retraso escondería parte de estos viajes.
+            href:
+              overdue.count === 1 && overdue.oldestTripId
+                ? `/trips/${overdue.oldestTripId}`
+                : "/trips",
+            labelDetail:
+              overdue.count === 1
+                ? "cita vencida sin llegada"
+                : "citas vencidas sin llegada",
           });
           break;
         }
@@ -525,6 +557,7 @@ export function useDashboardAttention(options: { showFinance: boolean }) {
     gps,
     gpsActive,
     invoiceable,
+    opsDay.data?.overdueAppointments,
     opsDay.data?.overdueBreakdown,
     repExceptions,
     settlementsBadges,

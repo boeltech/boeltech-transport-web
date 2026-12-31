@@ -21,6 +21,7 @@ import type {
   CargoMovementTypeValue,
 } from "@features/trips/domain";
 import type { ApiApprovalBlockRaw } from "@features/approvals";
+import type { StopPunctualityStatus } from "@features/trips/domain";
 import type { ApiStopTimes } from "./stop-times-mappers";
 
 // ============================================================================
@@ -390,6 +391,13 @@ export interface ApiStopResponse {
   estimated_departure: string | null;
   actual_departure: string | null;
   times?: ApiStopTimes | null;
+  appointment_from?: string | null;
+  appointment_to?: string | null;
+  punctuality?: {
+    status: StopPunctualityStatus;
+    late_minutes: number | null;
+    due_at: string | null;
+  } | null;
 
   // Estado
   status: StopStatusValue;

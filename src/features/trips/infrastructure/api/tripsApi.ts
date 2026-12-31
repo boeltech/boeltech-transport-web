@@ -10,6 +10,7 @@ import type {
   OperationalCashReceipt,
   RouteEstimate,
   RouteEstimateParams,
+  SetStopAppointmentInput,
   Trip,
   TripChangeMutationMeta,
   TripChangePreview,
@@ -44,6 +45,7 @@ function withChangeMeta<T extends Record<string, unknown>>(
     ...(meta.expectedUpdatedAt !== undefined
       ? { expectedUpdatedAt: meta.expectedUpdatedAt }
       : {}),
+    ...(meta.confirmLostAppointments ? { confirmLostAppointments: true } : {}),
   };
 }
 
@@ -106,6 +108,15 @@ export const tripsApi = {
       message?: string;
     }>(`/trips/${tripId}/stops`, withChangeMeta({ stops }, meta));
     return mapApiTrip(raw.data.trip);
+  },
+
+  /** Cambia solo la cita de una parada: no pasa por el motor de edición. */
+  async setStopAppointment(
+    tripId: string,
+    stopId: string,
+    input: SetStopAppointmentInput,
+  ): Promise<void> {
+    await apiClient.put(`/trips/${tripId}/stops/${stopId}/appointment`, input);
   },
 
   /** ADR-0093 — append-only mid-trip.

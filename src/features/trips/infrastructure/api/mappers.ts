@@ -657,6 +657,24 @@ export function mapApiStop(api: ApiStopResponse): TripStop {
       ? times.departure.at
       : toDateOrNull(api.actual_departure),
     ...(times ? { times } : {}),
+    // Sin las claves (cliente, conductor o API anterior) la cita queda ausente.
+    ...(api.appointment_from !== undefined
+      ? {
+          appointmentFrom: toDateOrNull(api.appointment_from),
+          appointmentTo: toDateOrNull(api.appointment_to ?? null),
+        }
+      : {}),
+    ...(api.punctuality !== undefined
+      ? {
+          punctuality: api.punctuality
+            ? {
+                status: api.punctuality.status,
+                lateMinutes: api.punctuality.late_minutes,
+                dueAt: toDateOrNull(api.punctuality.due_at),
+              }
+            : null,
+        }
+      : {}),
 
     // Estado
     status: api.status,

@@ -5,6 +5,7 @@ import {
   formatApprovalsBreakdown,
   formatAttentionEyebrow,
   formatDocumentExpiryBreakdown,
+  formatOverdueAppointmentsBreakdown,
   formatOverdueTripsBreakdown,
 } from "./attentionQueue";
 
@@ -23,6 +24,22 @@ describe("compareAttentionRows", () => {
       "warning:Cobranza",
       "info:Facturación",
     ]);
+  });
+});
+
+describe("formatOverdueAppointmentsBreakdown", () => {
+  // 15:30 y 23:00 de México; en UTC ya es otro día.
+  const due = "2027-01-12T21:30:00.000Z";
+  const sameDay = new Date("2027-01-13T05:00:00.000Z");
+
+  it("solo hora si venció hoy en México; con fecha si fue otro día", () => {
+    expect(formatOverdueAppointmentsBreakdown(due, sameDay)).toBe(
+      "La más antigua venció a las 15:30",
+    );
+    expect(
+      formatOverdueAppointmentsBreakdown(due, new Date("2027-01-13T07:00:00.000Z")),
+    ).toBe("La más antigua venció el 12 ene, 15:30");
+    expect(formatOverdueAppointmentsBreakdown(null)).toBeUndefined();
   });
 });
 

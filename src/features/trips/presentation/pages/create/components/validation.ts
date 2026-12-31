@@ -219,6 +219,9 @@ export const tripStopSchema = z
 
   // ── Tiempos ─────────────────────────────────────────────────────────────
   estimatedArrival: z.string().optional(), // ISO 8601
+  /** Cita del cliente, hora local de México; no es la llegada estimada. */
+  appointmentFrom: z.string().optional(),
+  appointmentTo: z.string().optional(),
 
   // ── Notas ───────────────────────────────────────────────────────────────
   notes: z.string().max(500, "Notas muy largas").optional(),

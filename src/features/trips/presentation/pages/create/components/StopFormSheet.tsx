@@ -73,6 +73,16 @@ import {
   StopFormPlaceCard,
 } from "./stop-form";
 import {
+  STOP_APPOINTMENT_FROM_ID,
+  STOP_APPOINTMENT_TO_ID,
+  StopAppointmentReviewCard,
+  StopAppointmentSection,
+} from "./stop-form/StopAppointmentSection";
+import {
+  appointmentFromFormValues,
+  isAppointmentToInvalid,
+} from "../../../helpers/stopAppointmentDisplay";
+import {
   contactFoldSummary,
   counterpartyFoldSummary,
   counterpartyMissingAtStamp,
@@ -198,10 +208,18 @@ export type {
 // TYPES
 // ============================================================================
 
+export interface StopFormSubmitMeta {
+  /** Solo cambió la cita: se guarda aparte, sin tocar la ruta. */
+  onlyAppointmentChanged: true;
+}
+
 export interface StopFormSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (data: StopFormData) => void | Promise<void>;
+  onSubmit: (
+    data: StopFormData,
+    meta?: StopFormSubmitMeta,
+  ) => void | Promise<void>;
   initialData?: StopFormData;
   mode?: "create" | "edit";
   /** Intención CFDI elegida en el paso 1 — orienta copy de esta parada. */
@@ -266,7 +284,15 @@ export interface StopFormSheetProps {
    */
   anatomy?: "cards" | "flat";
   /** Tab Ruta Confirmar: «Cambiar» de la tarjeta vuelve a Buscar. */
-  onChangeLocation?: () => void;
+  onChangeLocation?: (
+    appointment: Pick<StopFormData, "appointmentFrom" | "appointmentTo">,
+  ) => void;
+  /** Quien no recibe la cita de la API tampoco la captura. */
+  showAppointment?: boolean;
+  /** La llegada ya está registrada: la cita solo se lee. */
+  appointmentLocked?: boolean;
+  /** Se eligió otro lugar en Buscar para una parada que ya existía. */
+  addressReplaced?: boolean;
   /**
    * Fallo de guardado cuando el sheet sigue abierto (p. ej. diálogo del motor).
    * El Alert vive en el cuerpo; el padre no dispara toast.
@@ -335,11 +361,32 @@ const STOP_MANAGED_FIELD_ERRORS: readonly (keyof StopDialogFormValues)[] = [
   "latitude",
   "longitude",
   "estimatedArrival",
+  "appointmentFrom",
+  "appointmentTo",
   "rfcRemitenteDestinatario",
   "nombreRemitenteDestinatario",
   "deliveryRfcRemitenteDestinatario",
   "deliveryNombreRemitenteDestinatario",
 ];
+
+/** Lo que hace que un domicilio sea otro; el nombre y el pin no cuentan. */
+const ADDRESS_IDENTITY_FIELDS = [
+  "street",
+  "exteriorNumber",
+  "postalCode",
+  "satMunicipalityCode",
+  "satStateCode",
+] as const satisfies readonly (keyof StopFormData)[];
+
+function addressSignature(
+  stop: Partial<Record<(typeof ADDRESS_IDENTITY_FIELDS)[number], string>> | undefined,
+): string {
+  return ADDRESS_IDENTITY_FIELDS.map((key) => stop?.[key]?.trim() ?? "").join("|");
+}
+
+function isDirtyValue(value: unknown): boolean {
+  return Array.isArray(value) ? value.some(isDirtyValue) : Boolean(value);
+}
 
 // ============================================================================
 // COMPONENT
@@ -367,6 +414,9 @@ export function StopFormSheet({
   hideChromeHeader = false,
   anatomy = "cards",
   onChangeLocation,
+  showAppointment = true,
+  appointmentLocked = false,
+  addressReplaced = false,
   submitError = null,
 }: StopFormSheetProps) {
   const isFlat = anatomy === "flat";
@@ -409,7 +459,22 @@ export function StopFormSheet({
 
   const { control, reset, setValue, getValues, handleSubmit, setError, clearErrors, trigger } =
     form;
-  const { errors, isSubmitting, isDirty } = useFormState({ control });
+  const { errors, isSubmitting, isDirty, dirtyFields, defaultValues } =
+    useFormState({ control });
+  const dirtyNames = Object.entries(dirtyFields)
+    .filter(([, value]) => isDirtyValue(value))
+    .map(([name]) => name);
+  const onlyAppointmentChanged =
+    mode === "edit" &&
+    !addressReplaced &&
+    dirtyNames.length > 0 &&
+    dirtyNames.every(
+      (name) => name === "appointmentFrom" || name === "appointmentTo",
+    );
+  /** Domicilio para el que la persona ya dijo «Conservar cita». */
+  const [appointmentKeptFor, setAppointmentKeptFor] = useState<string | null>(
+    null,
+  );
   const [flatOpenFold, setFlatOpenFold] = useState<string | null>(null);
   const [flatSaveFailed, setFlatSaveFailed] = useState(false);
   const [flatSaveBody, setFlatSaveBody] = useState<string | null>(null);
@@ -790,6 +855,29 @@ export function StopFormSheet({
     onOpenChange(false);
   }, [onOpenChange, resetDialogUiState]);
 
+  /** La cita vive en un plegable: se abre antes de llevar ahí a la persona. */
+  const revealAppointment = useCallback((field: "from" | "to") => {
+    setFlatOpenFold("contact");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const target = document.getElementById(
+          field === "from" ? STOP_APPOINTMENT_FROM_ID : STOP_APPOINTMENT_TO_ID,
+        );
+        target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        target?.focus({ preventScroll: true });
+      });
+    });
+  }, []);
+
+  const submitStop = useCallback(
+    async (payload: StopFormData) => {
+      await (onlyAppointmentChanged
+        ? onSubmit(payload, { onlyAppointmentChanged })
+        : onSubmit(payload));
+    },
+    [onSubmit, onlyAppointmentChanged],
+  );
+
   const applyStopFieldErrors = useCallback(
     (fieldErrors: Record<string, string>) => {
       for (const [key, message] of Object.entries(fieldErrors)) {
@@ -798,15 +886,18 @@ export function StopFormSheet({
           message,
         });
       }
+      if (fieldErrors.appointmentFrom || fieldErrors.appointmentTo) {
+        revealAppointment(fieldErrors.appointmentFrom ? "from" : "to");
+      }
     },
-    [setError],
+    [revealAppointment, setError],
   );
 
   const completeStopSubmit = useCallback(
     async (payload: StopFormData) => {
       clearOverlayError();
       try {
-        await onSubmit(payload);
+        await submitStop(payload);
         closeDialog();
       } catch (error) {
         // F9g — validación de campo (p. ej. ETA ≤ salida): inline, sin Alert/toast.
@@ -826,8 +917,8 @@ export function StopFormSheet({
       applyStopFieldErrors,
       clearOverlayError,
       closeDialog,
-      onSubmit,
       reportStopSaveError,
+      submitStop,
     ],
   );
 
@@ -839,6 +930,12 @@ export function StopFormSheet({
       clientFiscalFallback,
       selectedPrefillItem ? prefillCatalogRef : null,
     );
+
+    if (onlyAppointmentChanged) {
+      // No toca el domicilio: ni se valida ni se ofrece guardarlo en el cliente.
+      await completeStopSubmit(merged).catch(() => undefined);
+      return;
+    }
 
     const validation = await validateTripStopAddressComplete(
       merged as unknown as Record<string, unknown>,
@@ -911,9 +1008,7 @@ export function StopFormSheet({
         sessionCreatedId: sessionCreatedCatalogIdRef.current,
         wantsCreate: wantsCreateAfterPersist,
         createClientId,
-        onSubmit: async (payload) => {
-          await onSubmit(payload);
-        },
+        onSubmit: submitStop,
         createCatalog: async () => {
           const created = await createClientAddressMutation.mutateAsync({
             clientId: createClientId,
@@ -1150,7 +1245,17 @@ export function StopFormSheet({
     setFlatSaveFailed(false);
     setFlatSaveBody(null);
 
-    const missing = getMissingRequiredFields();
+    if (
+      isAppointmentToInvalid({
+        appointmentFrom: getValues("appointmentFrom"),
+        appointmentTo: getValues("appointmentTo"),
+      })
+    ) {
+      revealAppointment("to");
+      return;
+    }
+
+    const missing = onlyAppointmentChanged ? [] : getMissingRequiredFields();
     if (missing.length > 0) {
       setAttemptedSubmitValidation(true);
       for (const label of missing) {
@@ -1172,7 +1277,10 @@ export function StopFormSheet({
     clearErrors,
     clearOverlayError,
     getMissingRequiredFields,
+    getValues,
+    onlyAppointmentChanged,
     requiredFieldMessage,
+    revealAppointment,
     setError,
     submitDialog,
   ]);
@@ -1381,6 +1489,30 @@ export function StopFormSheet({
 
   const addressInputVariant = "carta-porte" as const;
 
+  const appointmentSection = showAppointment ? (
+    <StopAppointmentSection
+      control={control}
+      setValue={setValue}
+      isOrigin={displayStop.stopCategory === "origin"}
+      locked={appointmentLocked}
+    />
+  ) : null;
+
+  const currentAddress = addressSignature(watched);
+  const appointmentReview =
+    showAppointment &&
+    !appointmentLocked &&
+    mode === "edit" &&
+    Boolean(initialData?.appointmentFrom) &&
+    (addressReplaced || currentAddress !== addressSignature(defaultValues)) &&
+    appointmentKeptFor !== currentAddress ? (
+      <StopAppointmentReviewCard
+        control={control}
+        setValue={setValue}
+        onKeep={() => setAppointmentKeptFor(currentAddress)}
+      />
+    ) : null;
+
   const preAddressSections: EntityAddressFormSection[] = [
     {
       id: "stop-location-context",
@@ -1506,6 +1638,7 @@ export function StopFormSheet({
             selectionConfirm={selectionConfirm}
             anatomy={anatomy}
           />
+          {appointmentReview}
 
           {isBranchOriginPrefill ? (
             <DetailAlertCard
@@ -1969,6 +2102,7 @@ export function StopFormSheet({
                   }}
                 />
           ) : null}
+          {appointmentSection}
           </FormSectionCard>
     </>
   );
@@ -2118,9 +2252,15 @@ export function StopFormSheet({
         <StopFormPlaceCard
           stop={displayStop}
           fromClient={fromClientAddress}
-          onChangeLocation={onChangeLocation}
+          onChangeLocation={() =>
+            onChangeLocation({
+              appointmentFrom: displayStop.appointmentFrom,
+              appointmentTo: displayStop.appointmentTo,
+            })
+          }
         />
       ) : null}
+      {appointmentReview}
 
       {isBranchOriginPrefill ? (
         <DetailAlertCard
@@ -2600,6 +2740,15 @@ export function StopFormSheet({
                 contactName: displayStop.contactName,
                 contactPhone: displayStop.contactPhone,
                 estimatedArrival: displayStop.estimatedArrival,
+                appointment: showAppointment
+                  ? appointmentFromFormValues({
+                      appointmentFrom: displayStop.appointmentFrom,
+                      // Una «A» que no es válida no se repite como si lo fuera.
+                      appointmentTo: isAppointmentToInvalid(displayStop)
+                        ? null
+                        : displayStop.appointmentTo,
+                    })
+                  : null,
               }),
               content: (
                 <div className="space-y-4">
@@ -2664,6 +2813,7 @@ export function StopFormSheet({
                       }}
                     />
                   ) : null}
+                  {appointmentSection}
                 </div>
               ),
             },
@@ -2734,6 +2884,7 @@ export function StopFormSheet({
         type="button"
         size="sm"
         disabled={saveDisabled || isPersistingClientAddress}
+        data-stop-submit=""
         onClick={() => handlePrimaryFooterAction()}
       >
         {flatSaveAlertVisible
@@ -2816,7 +2967,8 @@ export function StopFormSheet({
             <Button
               type="button"
               disabled={saveDisabled || isPersistingClientAddress}
-              onClick={() => handlePrimaryFooterAction()}
+              data-stop-submit=""
+        onClick={() => handlePrimaryFooterAction()}
             >
               {primaryActionLabel ?? stopForm.action.save}
             </Button>

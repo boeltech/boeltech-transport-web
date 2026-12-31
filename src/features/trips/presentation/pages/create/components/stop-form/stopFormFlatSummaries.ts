@@ -1,4 +1,8 @@
+import type { StopAppointment } from "@features/trips/domain";
+
 import { wizardCopy } from "../../../../copy";
+import { appointmentCopy } from "../../../../copy/tripDetail/appointmentCopy";
+import { formatAppointment } from "../../../../helpers/stopAppointmentDisplay";
 
 const flat = wizardCopy.route.stopForm.flat;
 
@@ -40,11 +44,16 @@ export function contactFoldSummary(args: {
   contactName?: string | null;
   contactPhone?: string | null;
   estimatedArrival?: string | null;
+  /** Se ve con el plegable cerrado: nadie guarda una hora que no vio. */
+  appointment?: StopAppointment | null;
 }): string {
   return joinSummary([
     args.contactName,
     args.contactPhone,
     formatStopArrivalSummary(args.estimatedArrival),
+    args.appointment
+      ? appointmentCopy.window(formatAppointment(args.appointment))
+      : null,
   ]);
 }
 

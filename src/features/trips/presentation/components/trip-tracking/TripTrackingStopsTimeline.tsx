@@ -59,6 +59,7 @@ import {
   trackingTrafficLightLabel,
 } from "./trackingTrafficLight";
 import { trackingCopy } from "./trackingCopy";
+import { StopAppointmentLine } from "../trip-appointment/StopAppointmentText";
 import { StopTimesList, type StopTimesListProps } from "./StopTimesList";
 
 const cargoCopy = tripDetailCopy.cargo;
@@ -434,6 +435,7 @@ function TripTrackingStopsTimelineItem({
             />
           ) : null}
 
+          <StopAppointmentLine stop={row.stop} />
           {row.stop.times ? (
             <StopTimesList
               stop={row.stop}

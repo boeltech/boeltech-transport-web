@@ -123,6 +123,8 @@ export function mapStopToCreateStopInput(
     : (source.distanceFromPreviousKm ?? undefined);
 
   return {
+    // La cita no se reenvía: la API conserva la guardada de esta parada.
+    sourceStopId: source.id,
     sequenceOrder: source.sequenceOrder,
     stopType: source.stopType,
     addressId: source.addressId ?? undefined,

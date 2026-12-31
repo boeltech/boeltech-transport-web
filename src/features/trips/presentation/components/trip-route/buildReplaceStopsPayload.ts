@@ -252,7 +252,30 @@ export function mapTripStopToStopFormData(stop: TripStop): StopFormData {
     estimatedArrival: stop.estimatedArrival
       ? utcIsoToLocalInput(stop.estimatedArrival.toISOString())
       : undefined,
+    appointmentFrom: stop.appointmentFrom
+      ? utcIsoToLocalInput(stop.appointmentFrom.toISOString())
+      : undefined,
+    appointmentTo: stop.appointmentTo
+      ? utcIsoToLocalInput(stop.appointmentTo.toISOString())
+      : undefined,
   };
+}
+
+export type StopFormAppointment = Pick<
+  StopFormData,
+  "appointmentFrom" | "appointmentTo"
+>;
+
+/** Compara al minuto lo que se cargó al abrir la hoja con lo que se guarda. */
+export function isStopAppointmentEdited(
+  loaded: StopFormAppointment,
+  submitted: StopFormAppointment,
+): boolean {
+  const minute = (value?: string | null) => value?.slice(0, 16) ?? "";
+  return (
+    minute(loaded.appointmentFrom) !== minute(submitted.appointmentFrom) ||
+    minute(loaded.appointmentTo) !== minute(submitted.appointmentTo)
+  );
 }
 
 export function buildReplaceStopsPayload(params: {
@@ -260,6 +283,8 @@ export function buildReplaceStopsPayload(params: {
   submitted: StopFormData;
   editingStopId?: string | null;
   endpointDraft?: ComposerEndpointDraft;
+  /** Cita con la que se abrió la hoja; sin ella se compara con la de `existingStops`. */
+  loadedAppointment?: StopFormAppointment;
   /**
    * Mid-trip replan edit: keep snapshot `addressId` on the edited stop so the
    * API can patch domicilio in-place (replace must keep omitting it).
@@ -271,6 +296,7 @@ export function buildReplaceStopsPayload(params: {
     submitted,
     editingStopId,
     endpointDraft,
+    loadedAppointment,
     preserveEditedSnapshotAddressId = false,
   } = params;
 
@@ -288,6 +314,23 @@ export function buildReplaceStopsPayload(params: {
       }
       return stopFormDataToCreateInput(submitted, stop.sequenceOrder);
     });
+    const index = existingStops.findIndex((stop) => stop.id === editingStopId);
+    const existing = existingStops[index];
+    if (next[index] && existing) {
+      const { appointmentFrom, appointmentTo, ...rest } = next[index];
+      const loaded = loadedAppointment ?? mapTripStopToStopFormData(existing);
+      next[index] = {
+        ...rest,
+        sourceStopId: existing.id,
+        // Sin las claves la API conserva la guardada: quitarla se dice con `null`.
+        ...(isStopAppointmentEdited(loaded, submitted)
+          ? {
+              appointmentFrom: appointmentFrom ?? null,
+              appointmentTo: appointmentTo ?? null,
+            }
+          : {}),
+      };
+    }
     return finalizeReplaceStopsPayload(next);
   }
 
@@ -331,7 +374,7 @@ export function composerStopTypes(
 }
 
 export function addressSearchItemToCreateStopInput(
-  item: AddressSearchListItem,
+  item: ComposerEndpointPick,
   category: RouteStopCategory,
   sequenceOrder: number,
   waypointOps?: ComposerWaypointOperations,
@@ -350,6 +393,8 @@ export function addressSearchItemToCreateStopInput(
       neighborhoodName: slice.neighborhoodName ?? undefined,
       previousStopLatitude: slice.previousStopLatitude ?? undefined,
       previousStopLongitude: slice.previousStopLongitude ?? undefined,
+      appointmentFrom: item.appointmentFrom,
+      appointmentTo: item.appointmentTo,
       stopCategory: category,
       stopType: composerStopTypes(category, waypointOps),
     },
@@ -413,6 +458,9 @@ export function replaceStopsFromCorridor(
  */
 export type ComposerEndpointPick = AddressSearchListItem & {
   satAmbiguities?: readonly string[] | null;
+  /** Cita capturada antes de tener los dos extremos (hora local de México). */
+  appointmentFrom?: string;
+  appointmentTo?: string;
 };
 
 /** Borrador local del composer antes del primer PUT (≥2 paradas). */
@@ -469,6 +517,8 @@ export function stopFormDataToComposerEndpointPick(
     remitenteName: seed?.remitenteName,
     destinatarioRfc: seed?.destinatarioRfc,
     destinatarioName: seed?.destinatarioName,
+    appointmentFrom: data.appointmentFrom,
+    appointmentTo: data.appointmentTo,
   };
 }
 
