@@ -99,6 +99,22 @@ function parseSchemaResult(
   return { ok: false, fieldErrors: formatZodError(result.error) };
 }
 
+/** La cita la valida la API aparte: no es dato del paquete compartido. */
+function withoutAppointments<
+  T extends { stops?: CreateTripInput["stops"] },
+>(input: T): T {
+  if (!input.stops) return input;
+  return {
+    ...input,
+    stops: input.stops.map((stop) => {
+      const next = { ...stop };
+      delete next.appointmentFrom;
+      delete next.appointmentTo;
+      return next;
+    }),
+  };
+}
+
 /**
  * Valida el mismo cuerpo que enviará `apiClient` (camelCase → snake_case)
  * contra los esquemas compartidos del backend.
@@ -106,13 +122,17 @@ function parseSchemaResult(
 export function validateCreateTripApiPayload(
   input: CreateTripInput,
 ): TripApiPayloadValidation {
-  return parseSchemaResult(createTripSchema.safeParse(deepToSnake(input)));
+  return parseSchemaResult(
+    createTripSchema.safeParse(deepToSnake(withoutAppointments(input))),
+  );
 }
 
 export function validateUpdateTripApiPayload(
   input: UpdateTripInput,
 ): TripApiPayloadValidation {
-  return parseSchemaResult(updateTripSchema.safeParse(deepToSnake(input)));
+  return parseSchemaResult(
+    updateTripSchema.safeParse(deepToSnake(withoutAppointments(input))),
+  );
 }
 
 export function validateUpdateTripStatusApiPayload(

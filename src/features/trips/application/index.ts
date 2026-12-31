@@ -42,6 +42,7 @@ export {
   useCreateTrackingEventBatch,
   useCloseTrackingIncident,
   useCorrectStopTime,
+  useSetStopAppointment,
   useResolveStopTimeReport,
   useRejectExpense,
   useReturnExpense,

@@ -28,6 +28,7 @@ import {
   type StopOperationalVisitState,
   type TripScheduleTimes,
 } from "./tripRouteDetailHelpers";
+import { StopAppointmentLine } from "../trip-appointment/StopAppointmentText";
 
 const copy = tripDetailCopy.route;
 const stopStatusCopy = trackingCopy.label.stopStatus;
@@ -435,6 +436,7 @@ function TripRouteTimelineStop({
               ) : null}
             </p>
           ) : null}
+          {stop ? <StopAppointmentLine stop={stop} /> : null}
 
           {locked ? (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

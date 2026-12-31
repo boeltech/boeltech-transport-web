@@ -6,16 +6,23 @@ import { Badge } from "@shared/ui/badge";
 
 import {
   TripChangeDialogPendingError,
+  isTripChangeDialogPendingError,
   useClientCorridors,
   useReplaceTripStops,
   useReplanTripStops,
+  useSetStopAppointment,
   useTripChange,
 } from "@features/trips/application";
 import {
   TripStatus,
+  getStopAppointment,
+  isAppointmentsWouldBeLostError,
+  isStopOrderAgainstAppointments,
   isTripChangeBlockedError,
   isTripChangeEngineOn,
+  readLostAppointments,
   shouldFlagFiscalAttentionAfterTripMutation,
+  stopsReportAppointments,
   type ClientCorridor,
   type CreateStopInput,
   type Trip,
@@ -63,7 +70,15 @@ import {
   isDestinationEtaAfterDeparture,
 } from "../trip-detail-patch";
 import { StopFormFieldValidationError } from "../../pages/create/components/stopFormFieldValidationError";
+import type { StopFormSubmitMeta } from "../../pages/create/components/StopFormSheet";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
+import {
+  appointmentFromFormValues,
+  formatAppointment,
+} from "../../helpers/stopAppointmentDisplay";
+import { LostAppointmentsNotice } from "../trip-appointment/LostAppointmentsNotice";
+import { useAppointmentDialogs } from "../trip-appointment/useAppointmentDialogs";
+import { StopTimeNotice } from "../trip-tracking/StopTimeNotice";
 import { CorridorPicker } from "../corridor/CorridorPicker";
 import { filterCorridorsMatchingCityPair } from "./corridorMatchesCityPair";
 import { resolveRouteSearchProximity } from "./resolveRouteSearchProximity";
@@ -120,6 +135,7 @@ import {
 import { resolveReturnStopLabelMap } from "../trip-tracking/planReturnHelpers";
 import { tripDetailCopy, wizardCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
+import { appointmentCopy } from "../../copy/tripDetail/appointmentCopy";
 import { trackingCopy } from "../../copy/tripDetail/trackingCopy";
 
 const copy = tripDetailCopy.route;
@@ -134,6 +150,16 @@ function isTransportSaveError(error: unknown): boolean {
     return status == null || status >= 500;
   }
   return false;
+}
+
+/** Error de la API sobre la cita, puesto en su campo si dice cuál es. */
+function appointmentFieldError(error: unknown): unknown {
+  if (!isApiError(error) || error.code !== "TRIP_APPOINTMENT_INVALID") {
+    return error;
+  }
+  const field =
+    error.details?.field === "appointment_to" ? "appointmentTo" : "appointmentFrom";
+  return new StopFormFieldValidationError({ [field]: getErrorMessage(error) });
 }
 
 type RemoveWaypointDialog =
@@ -175,6 +201,8 @@ function composerPickToStopFormData(
       cityName: satCity,
       locationName:
         pick.locationName?.trim() || slice.locationName || "",
+      appointmentFrom: pick.appointmentFrom,
+      appointmentTo: pick.appointmentTo,
     }),
     stopCategory: category,
     stopType: composerStopTypes(category),
@@ -307,6 +335,8 @@ export function TripDetailRouteTab({
   const { toast } = useToast();
   const replaceStops = useReplaceTripStops(trip.id);
   const replanStops = useReplanTripStops(trip.id);
+  const setAppointment = useSetStopAppointment(trip.id);
+  const appointmentDialogs = useAppointmentDialogs();
   const changeFlow = useTripChange(trip);
   const engineOn = isTripChangeEngineOn(trip.changePolicy);
   /** Valor al abrir el tab — no la última recarga (M-1 / C2). */
@@ -387,6 +417,8 @@ export function TripDetailRouteTab({
 
   const surfaceRouteSaveError = (error: unknown) => {
     if (isTripChangeBlockedError(error)) return;
+    // La persona canceló: no es un fallo.
+    if (isTripChangeDialogPendingError(error)) return;
     // D8 / m28: con el sheet abierto el Alert vive en el cuerpo; sin toast.
     // Sheet cerrado (p. ej. diálogo fiscal ya confirmado y hoja cerrada): toast m28.
     if (completeTargetRef.current != null) {
@@ -406,7 +438,7 @@ export function TripDetailRouteTab({
 
   // F0: espejo Destino→scheduledArrival lo hace la API en replace/replan/append.
   const isRouteMutationPending =
-    replaceStops.isPending || replanStops.isPending;
+    replaceStops.isPending || replanStops.isPending || setAppointment.isPending;
   const routeActionsDisabled = isRouteMutationPending || routeBlockedVisible;
 
   const needsFiscalConfirm = shouldFlagFiscalAttentionAfterTripMutation({
@@ -492,6 +524,15 @@ export function TripDetailRouteTab({
     completeTarget?.kind === "edit"
       ? orderedStops.find((stop) => stop.id === completeTarget.stopId)
       : undefined;
+  /** Quien no recibe la cita de la API no la ve ni la captura. */
+  const showAppointment =
+    !isDriverPortal &&
+    (orderedStops.length === 0 || stopsReportAppointments(orderedStops));
+  const removingStop =
+    removeDialog?.kind === "confirm"
+      ? orderedStops.find((stop) => stop.id === removeDialog.stopId)
+      : undefined;
+  const removingAppointment = getStopAppointment(removingStop);
   const previousStop = (() => {
     if (completeTarget?.kind === "create") {
       if (completeTarget.category === "destination") {
@@ -595,6 +636,24 @@ export function TripDetailRouteTab({
     setChangingDestination(false);
   };
 
+  /** Si la API avisa que se perdería una cita, se pregunta antes de repetir. */
+  const saveAskingForLostAppointments = async (
+    save: (meta?: TripChangeMutationMeta) => Promise<unknown>,
+    meta?: TripChangeMutationMeta,
+  ) => {
+    try {
+      await save(meta);
+    } catch (error) {
+      if (!isAppointmentsWouldBeLostError(error)) throw error;
+      const lost = readLostAppointments(error);
+      if (lost.length === 0) throw error;
+      if (!(await appointmentDialogs.askLost(lost))) {
+        throw new TripChangeDialogPendingError();
+      }
+      await save({ ...meta, confirmLostAppointments: true });
+    }
+  };
+
   const runReplace = async (
     stops: CreateStopInput[],
     meta?: TripChangeMutationMeta,
@@ -605,8 +664,12 @@ export function TripDetailRouteTab({
       // Q17 — distancias vía finalizeReplaceStopsPayload (misma que «Calcular distancias»).
       // Si no se pueden rellenar, la ruta igual queda; el aviso «Faltan distancias» + CTA.
       const payload = finalizeReplaceStopsPayload(stops);
-      await replaceStops.mutateAsync(
-        meta ? { stops: payload, meta } : payload,
+      await saveAskingForLostAppointments(
+        (saveMeta) =>
+          replaceStops.mutateAsync(
+            saveMeta ? { stops: payload, meta: saveMeta } : payload,
+          ),
+        meta,
       );
       toast({ title: copy.toast.stopsSaved, variant: "success" });
       setEndpointDraft({});
@@ -627,8 +690,12 @@ export function TripDetailRouteTab({
     if (replanStops.isPending) return false;
     lastRouteMutationErrorRef.current = null;
     try {
-      await replanStops.mutateAsync(
-        meta ? { pendingStops, meta } : pendingStops,
+      await saveAskingForLostAppointments(
+        (saveMeta) =>
+          replanStops.mutateAsync(
+            saveMeta ? { pendingStops, meta: saveMeta } : pendingStops,
+          ),
+        meta,
       );
       toast({ title: toastTitle, variant: "success" });
       setEndpointDraft({});
@@ -663,6 +730,7 @@ export function TripDetailRouteTab({
     options?: {
       changeType?: "route_replace" | "route_replan";
       diffs?: Array<{ label: string; before: string; after: string }>;
+      initialReason?: string;
     },
   ): Promise<boolean> => {
     if (engineOn) {
@@ -673,6 +741,7 @@ export function TripDetailRouteTab({
         kind: "route",
         changeType,
         expectedUpdatedAt: expectedUpdatedAtRef.current,
+        initialReason: options?.initialReason,
         diffs: options?.diffs ?? [
           {
             label: "Ruta",
@@ -942,9 +1011,14 @@ export function TripDetailRouteTab({
     if (!removeDialog || removeDialog.kind !== "confirm") return;
     if (isRouteMutationPending) return;
     const stopId = removeDialog.stopId;
+    // El diálogo ya dijo qué cita se pierde.
+    const losesAppointment = removingAppointment != null;
     setRemoveDialog(null);
 
-    const execute = async (meta?: TripChangeMutationMeta) => {
+    const execute = async (changeMeta?: TripChangeMutationMeta) => {
+      const meta = losesAppointment
+        ? { ...changeMeta, confirmLostAppointments: true }
+        : changeMeta;
       if (showMidTripReplan) {
         const pending = buildReplanAfterRemoveWaypoint(orderedStops, stopId);
         const ok = await runReplan(
@@ -1045,9 +1119,53 @@ export function TripDetailRouteTab({
     });
   };
 
-  const handleSheetSubmit = async (data: StopFormData) => {
+  /** `null` si se canceló; `undefined` si el viaje aún no pide motivo. */
+  const askAppointmentReason = async (
+    stop: TripStop,
+    data: StopFormData,
+  ): Promise<string | null | undefined> => {
+    if (tripStatus === TripStatus.DRAFT) return undefined;
+    const before = getStopAppointment(stop);
+    const after = appointmentFromFormValues(data);
+    return appointmentDialogs.askReason({
+      place: stopDisplayLabel(stop),
+      before: before ? formatAppointment(before) : stopFormFlat.summaryEmpty,
+      after: after ? formatAppointment(after) : stopFormFlat.summaryEmpty,
+    });
+  };
+
+  const saveOnlyAppointment = async (stop: TripStop, data: StopFormData) => {
+    const reason = await askAppointmentReason(stop, data);
+    if (reason === null) throw new TripChangeDialogPendingError();
+    const next = appointmentFromFormValues(data);
+    try {
+      await setAppointment.mutateAsync({
+        stopId: stop.id,
+        appointmentFrom: next?.from.toISOString() ?? null,
+        appointmentTo: next?.to?.toISOString() ?? null,
+        ...(reason ? { reason } : {}),
+      });
+    } catch (error) {
+      throw appointmentFieldError(error);
+    }
+    toast({
+      title: next ? appointmentCopy.toast.saved : appointmentCopy.toast.removed,
+      variant: "success",
+    });
+    setCompleteTarget(null);
+  };
+
+  const handleSheetSubmit = async (
+    data: StopFormData,
+    submitMeta?: StopFormSubmitMeta,
+  ) => {
     if (isRouteMutationPending) return;
     setSheetSubmitError(null);
+
+    if (submitMeta?.onlyAppointmentChanged && editingStop) {
+      await saveOnlyAppointment(editingStop, data);
+      return;
+    }
 
     // F9g — Destino + ETA ≤ salida: bloquear antes de replace/replan (API también 400).
     const destinationEta = data.estimatedArrival?.trim() ?? "";
@@ -1080,6 +1198,35 @@ export function TripDetailRouteTab({
       preserveEditedSnapshotAddressId:
         showMidTripReplan && Boolean(editingStopId),
     });
+
+    // Cambió la cita junto con otros datos: primero su motivo, luego la ruta.
+    let appointmentReason: string | undefined;
+    let appointmentRemoved = false;
+    if (editingStop && showAppointment) {
+      const saved = mapTripStopToStopFormData(editingStop);
+      const minute = (value?: string | null) => value?.slice(0, 16) ?? "";
+      if (
+        minute(saved.appointmentFrom) !== minute(data.appointmentFrom) ||
+        minute(saved.appointmentTo) !== minute(data.appointmentTo)
+      ) {
+        const reason = await askAppointmentReason(editingStop, data);
+        if (reason === null) throw new TripChangeDialogPendingError();
+        appointmentReason = reason;
+        appointmentRemoved = !data.appointmentFrom;
+      }
+    }
+    const withAppointment = (
+      meta?: TripChangeMutationMeta,
+    ): TripChangeMutationMeta | undefined =>
+      appointmentReason || appointmentRemoved
+        ? {
+            ...meta,
+            ...(appointmentReason
+              ? { reason: meta?.reason ?? appointmentReason }
+              : {}),
+            ...(appointmentRemoved ? { confirmLostAppointments: true } : {}),
+          }
+        : meta;
 
     const finishOk = () => {
       setCompleteTarget(null);
@@ -1134,11 +1281,15 @@ export function TripDetailRouteTab({
       });
       const ok = await persistRouteChange(
         async (meta) => {
-          const saved = await runReplan(pending, copy.toast.stopsSaved, meta);
+          const saved = await runReplan(
+            pending,
+            copy.toast.stopsSaved,
+            withAppointment(meta),
+          );
           if (saved) finishOk();
           return saved;
         },
-        { changeType: "route_replan" },
+        { changeType: "route_replan", initialReason: appointmentReason },
       );
       if (!ok && engineOn) {
         // Diálogo «Al confirmar» o preview blocked: StopFormSheet no debe cerrar.
@@ -1152,11 +1303,11 @@ export function TripDetailRouteTab({
 
     const ok = await persistRouteChange(
       async (meta) => {
-        const saved = await runReplace(stops, meta);
+        const saved = await runReplace(stops, withAppointment(meta));
         if (saved) finishOk();
         return saved;
       },
-      { changeType: "route_replace" },
+      { changeType: "route_replace", initialReason: appointmentReason },
     );
     if (!ok && engineOn) {
       throw new TripChangeDialogPendingError();
@@ -1413,6 +1564,8 @@ export function TripDetailRouteTab({
         contextLine={panelContextLine}
         waypointPositionLabel={waypointPositionLabel}
         submitError={sheetSubmitError}
+        showAppointment={showAppointment}
+        appointmentLocked={Boolean(editingStop?.actualArrival)}
       />
     ) : null;
 
@@ -1626,8 +1779,20 @@ export function TripDetailRouteTab({
     cargoCount,
   );
 
+  const orderAgainstAppointments =
+    (tripStatus === TripStatus.DRAFT ||
+      tripStatus === TripStatus.SCHEDULED ||
+      tripStatus === TripStatus.IN_PROGRESS) &&
+    isStopOrderAgainstAppointments(ordered.map(getStopAppointment));
+
   const routeAlerts = (
     <>
+      {orderAgainstAppointments ? (
+        <StopTimeNotice className="text-sm" role="note">
+          {appointmentCopy.orderMismatch}
+        </StopTimeNotice>
+      ) : null}
+
       {missingDestinationMidTrip ? (
         <Alert variant="warning">
           <AlertCircle className="h-4 w-4" />
@@ -1872,6 +2037,16 @@ export function TripDetailRouteTab({
               {copy.confirm.removeWaypointBody}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {removingStop && removingAppointment ? (
+            <LostAppointmentsNotice
+              lost={[
+                {
+                  stopName: stopDisplayLabel(removingStop),
+                  appointment: removingAppointment,
+                },
+              ]}
+            />
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isRouteMutationPending}>
               {copy.action.keepWaypoint}
@@ -1973,6 +2148,8 @@ export function TripDetailRouteTab({
           </AlertDialogContent>
         </AlertDialog>
       ) : null}
+
+      {appointmentDialogs.dialogs}
 
       <TripChangeConfirmDialog
         trip={trip}

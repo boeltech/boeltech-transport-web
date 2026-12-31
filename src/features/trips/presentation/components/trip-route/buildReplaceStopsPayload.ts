@@ -252,6 +252,12 @@ export function mapTripStopToStopFormData(stop: TripStop): StopFormData {
     estimatedArrival: stop.estimatedArrival
       ? utcIsoToLocalInput(stop.estimatedArrival.toISOString())
       : undefined,
+    appointmentFrom: stop.appointmentFrom
+      ? utcIsoToLocalInput(stop.appointmentFrom.toISOString())
+      : undefined,
+    appointmentTo: stop.appointmentTo
+      ? utcIsoToLocalInput(stop.appointmentTo.toISOString())
+      : undefined,
   };
 }
 
@@ -288,6 +294,15 @@ export function buildReplaceStopsPayload(params: {
       }
       return stopFormDataToCreateInput(submitted, stop.sequenceOrder);
     });
+    const index = existingStops.findIndex((stop) => stop.id === editingStopId);
+    // Sin las claves la API la conservaría: quitarla se dice con `null`.
+    if (next[index] && existingStops[index]?.appointmentFrom) {
+      next[index] = {
+        ...next[index],
+        appointmentFrom: next[index].appointmentFrom ?? null,
+        appointmentTo: next[index].appointmentTo ?? null,
+      };
+    }
     return finalizeReplaceStopsPayload(next);
   }
 
@@ -331,7 +346,7 @@ export function composerStopTypes(
 }
 
 export function addressSearchItemToCreateStopInput(
-  item: AddressSearchListItem,
+  item: ComposerEndpointPick,
   category: RouteStopCategory,
   sequenceOrder: number,
   waypointOps?: ComposerWaypointOperations,
@@ -350,6 +365,8 @@ export function addressSearchItemToCreateStopInput(
       neighborhoodName: slice.neighborhoodName ?? undefined,
       previousStopLatitude: slice.previousStopLatitude ?? undefined,
       previousStopLongitude: slice.previousStopLongitude ?? undefined,
+      appointmentFrom: item.appointmentFrom,
+      appointmentTo: item.appointmentTo,
       stopCategory: category,
       stopType: composerStopTypes(category, waypointOps),
     },
@@ -413,6 +430,9 @@ export function replaceStopsFromCorridor(
  */
 export type ComposerEndpointPick = AddressSearchListItem & {
   satAmbiguities?: readonly string[] | null;
+  /** Cita capturada antes de tener los dos extremos (hora local de México). */
+  appointmentFrom?: string;
+  appointmentTo?: string;
 };
 
 /** Borrador local del composer antes del primer PUT (≥2 paradas). */
@@ -469,6 +489,8 @@ export function stopFormDataToComposerEndpointPick(
     remitenteName: seed?.remitenteName,
     destinatarioRfc: seed?.destinatarioRfc,
     destinatarioName: seed?.destinatarioName,
+    appointmentFrom: data.appointmentFrom,
+    appointmentTo: data.appointmentTo,
   };
 }
 

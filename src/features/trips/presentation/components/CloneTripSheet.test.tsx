@@ -299,6 +299,31 @@ describe("CloneTripSheet", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/trips/new-trip-9");
   });
 
+  it("«Las citas no se copiaron.» va aparte y no como traslape", async () => {
+    mockMutateAsync.mockResolvedValue({
+      trip: { id: "new-trip-9" },
+      summary: { tripId: "new-trip-9", tripCode: "TR-009" },
+      warnings: [
+        {
+          code: "TRIP_CLONE_APPOINTMENTS_NOT_COPIED",
+          message: "Las citas no se copiaron.",
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderSheet(true);
+    await fillScheduleAndSubmit(user);
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith({
+        title: "Las citas no se copiaron.",
+        variant: "info",
+      }),
+    );
+    expect(mockToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: cloneTripCopy.toast.overlapWarningTitle }),
+    );
+  });
+
   it("agrupa N warnings en un solo toast (D6)", async () => {
     mockMutateAsync.mockResolvedValue({
       trip: { id: "new-trip-9" },

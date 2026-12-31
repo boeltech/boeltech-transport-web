@@ -387,6 +387,13 @@ export interface CreateStopInput {
   estimatedArrival?: string;
   estimatedDeparture?: string;
 
+  /**
+   * Cita del cliente (ISO 8601 con zona). Omitir las dos claves la conserva;
+   * `appointmentFrom: null` la quita.
+   */
+  appointmentFrom?: string | null;
+  appointmentTo?: string | null;
+
   // Notas
   notes?: string;
 

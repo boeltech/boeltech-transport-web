@@ -151,6 +151,13 @@ export function mapStopToCreateStopInput(
         : source.estimatedDeparture
           ? source.estimatedDeparture.toISOString()
           : undefined,
+    // Se reenvía siempre: así se conserva aunque dos paradas compartan domicilio.
+    ...(source.appointmentFrom
+      ? {
+          appointmentFrom: source.appointmentFrom.toISOString(),
+          appointmentTo: source.appointmentTo?.toISOString() ?? null,
+        }
+      : {}),
     notes: source.notes ?? undefined,
     idUbicacion: source.idUbicacion ?? undefined,
     street: source.street ?? undefined,

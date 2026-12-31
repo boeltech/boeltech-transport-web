@@ -154,6 +154,7 @@ import {
 import { TripDetailOperationTab } from "../components/trip-operation";
 import { TripDetailRouteTab } from "../components/trip-route";
 import { TripConfirmReserveButton } from "../components/trip-readiness/TripConfirmReserveButton";
+import { NextStopAppointment } from "../components/trip-appointment/StopAppointmentText";
 import { TripNextStepBlock } from "../components/trip-readiness/TripNextStepBlock";
 import { TripReadinessRail } from "../components/trip-readiness/TripReadinessRail";
 import { listLinkedTripInvoiceDrafts } from "../helpers/listLinkedTripInvoiceDrafts";
@@ -1815,6 +1816,11 @@ export function TripDetailPage() {
   const nextStepAlerts = nextStepPlan ? (
     <TripNextStepBlock
       plan={nextStepPlan}
+      appointmentSlot={
+        trackingPrimaryAction?.stop ? (
+          <NextStopAppointment stop={trackingPrimaryAction.stop} />
+        ) : null
+      }
       description={
         nextStepPlan.primary.id === "assign_fleet"
           ? shell.nextStep.descriptionAssignFleet

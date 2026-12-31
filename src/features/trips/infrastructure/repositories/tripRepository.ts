@@ -295,6 +295,11 @@ export class TripRepository implements ITripRepository {
           driver_full_name: string | null;
           vehicle_unit_number: string | null;
         };
+        overdue_appointments?: {
+          count: number;
+          oldest_due_at: string | null;
+          oldest_trip_id: string | null;
+        };
       };
     }>(`${TRIPS_ENDPOINT}/ops-day-summary`);
     const data = response.data;
@@ -336,6 +341,15 @@ export class TripRepository implements ITripRepository {
       },
       items: (data.items ?? []).map(mapItem),
       ...(data.next_trip ? { nextTrip: mapItem(data.next_trip) } : {}),
+      ...(data.overdue_appointments
+        ? {
+            overdueAppointments: {
+              count: data.overdue_appointments.count,
+              oldestDueAt: data.overdue_appointments.oldest_due_at,
+              oldestTripId: data.overdue_appointments.oldest_trip_id,
+            },
+          }
+        : {}),
     };
   }
 

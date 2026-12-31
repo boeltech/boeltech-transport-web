@@ -192,6 +192,21 @@ export type {
   StopTimeSource,
   StopTimes,
 } from "./stopTimes";
+export type {
+  LostAppointment,
+  SetStopAppointmentInput,
+  StopAppointment,
+  StopPunctuality,
+  StopPunctualityStatus,
+} from "./stopAppointment";
+export {
+  TRIP_CLONE_APPOINTMENTS_NOT_COPIED,
+  getStopAppointment,
+  isAppointmentsWouldBeLostError,
+  isStopOrderAgainstAppointments,
+  readLostAppointments,
+  stopsReportAppointments,
+} from "./stopAppointment";
 export {
   hasStopArrived,
   hasStopDeparted,

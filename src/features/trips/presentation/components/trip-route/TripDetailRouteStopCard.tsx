@@ -19,6 +19,7 @@ import {
   routeStopCardBorderClass,
   type RouteStopCategory,
 } from "./tripRouteDetailHelpers";
+import { StopAppointmentLine } from "../trip-appointment/StopAppointmentText";
 
 const copy = tripDetailCopy.route;
 
@@ -132,6 +133,8 @@ export function TripDetailRouteStopCard({
             </p>
           )
         ) : null}
+
+        <StopAppointmentLine stop={stop} />
 
         {stop.contactName ? (
           <p className="text-xs text-muted-foreground">

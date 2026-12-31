@@ -50,6 +50,8 @@ export type TripChangeConfirmRequest = {
    * (p. ej. «Quitar carga»: una sola confirmación, §D.5).
    */
   forceDialog?: boolean;
+  /** Motivo que la persona ya escribió en un paso anterior del mismo guardado. */
+  initialReason?: string;
 };
 
 export type TripChangeConfirmDialogState = {
@@ -342,7 +344,7 @@ export function useTripChange(trip: Trip | null | undefined) {
         preview,
         previewFailed,
         requiresReason,
-        reason: "",
+        reason: request.initialReason ?? "",
         confirming: false,
         reasonError: null,
       });

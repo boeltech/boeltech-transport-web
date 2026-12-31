@@ -183,6 +183,9 @@ export function destinationFromPickupStop(
       notes: undefined,
       estimatedArrival: undefined,
       estimatedDeparture: undefined,
+      // La cita es de la parada de carga, no del regreso.
+      appointmentFrom: undefined,
+      appointmentTo: undefined,
       distanceFromPreviousKm: undefined,
       distanceSource: undefined,
       distanceProvider: undefined,

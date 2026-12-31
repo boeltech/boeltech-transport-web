@@ -169,6 +169,14 @@ export function mapWizardStopsToCreateInput(
       estimatedArrival: stop.estimatedArrival
         ? localInputToUtcIso(stop.estimatedArrival)
         : undefined,
+      ...(stop.appointmentFrom
+        ? {
+            appointmentFrom: localInputToUtcIso(stop.appointmentFrom),
+            appointmentTo: stop.appointmentTo
+              ? localInputToUtcIso(stop.appointmentTo)
+              : null,
+          }
+        : {}),
       clientId: stop.clientId || undefined,
       clientAddressId: catalogClientId,
       sourceAddressId: catalogSourceId,

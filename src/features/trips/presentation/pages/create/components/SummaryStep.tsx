@@ -47,6 +47,8 @@ import {
   formatMxCurrency,
   TripWizardFinancialSummary,
 } from "../../../components/trip-financial";
+import { StopAppointmentLine } from "../../../components/trip-appointment/StopAppointmentText";
+import { appointmentFieldsFromFormValues } from "../../../helpers/stopAppointmentDisplay";
 import { SummaryReviewSection } from "./SummaryReviewSection";
 import { TripConfirmStrip } from "./TripConfirmStrip";
 import { wizardCopy } from "../../../copy";
@@ -384,6 +386,9 @@ export function SummaryStep({
                             ? ` · ${summary.format.kmFromPrevious(stop.distanceFromPreviousKm)}`
                             : ""}
                         </p>
+                        <StopAppointmentLine
+                          stop={appointmentFieldsFromFormValues(stop)}
+                        />
                       </div>
                     </div>
                   );

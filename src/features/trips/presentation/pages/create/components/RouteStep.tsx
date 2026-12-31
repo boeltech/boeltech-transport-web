@@ -69,6 +69,14 @@ import {
   AlertDialogTitle,
 } from "@shared/ui/alert-dialog/alert-dialog";
 import { StopType, type StopTypeValue } from "@features/trips";
+import { isStopOrderAgainstAppointments } from "@features/trips/domain";
+import { StopAppointmentLine } from "../../../components/trip-appointment/StopAppointmentText";
+import { StopTimeNotice } from "../../../components/trip-tracking/StopTimeNotice";
+import { appointmentCopy } from "../../../copy/tripDetail/appointmentCopy";
+import {
+  appointmentFieldsFromFormValues,
+  appointmentFromFormValues,
+} from "../../../helpers/stopAppointmentDisplay";
 import { getStopTypeBadgeClasses, getStopTypeConfig } from "../../../uiHelpers";
 import {
   StopFormSheet,
@@ -529,6 +537,8 @@ export function RouteStep({ form, stopsFieldArray }: RouteStepProps) {
       contactPhone: stop.contactPhone,
       notes: stop.notes,
       estimatedArrival: stop.estimatedArrival,
+      appointmentFrom: stop.appointmentFrom,
+      appointmentTo: stop.appointmentTo,
       distanceFromPreviousKm: stop.distanceFromPreviousKm,
       distanceSource: stop.distanceSource,
       distanceProvider: stop.distanceProvider,
@@ -606,6 +616,8 @@ export function RouteStep({ form, stopsFieldArray }: RouteStepProps) {
       contactPhone: data.contactPhone,
       notes: data.notes,
       estimatedArrival: data.estimatedArrival,
+      appointmentFrom: data.appointmentFrom,
+      appointmentTo: data.appointmentTo,
       distanceFromPreviousKm: data.distanceFromPreviousKm,
       distanceSource: data.distanceSource,
       distanceProvider: data.distanceProvider,
@@ -1136,6 +1148,11 @@ export function RouteStep({ form, stopsFieldArray }: RouteStepProps) {
             </div>
           </div>
 
+          <StopAppointmentLine
+            stop={appointmentFieldsFromFormValues(stop)}
+            className="mt-2"
+          />
+
           {/* Contact Info */}
           {stop.contactName && (
             <p className="text-xs text-muted-foreground mt-2">
@@ -1250,6 +1267,12 @@ export function RouteStep({ form, stopsFieldArray }: RouteStepProps) {
     </div>
   );
 
+  const orderAgainstAppointments = isStopOrderAgainstAppointments(
+    orderedStopIndices.map(({ index }) =>
+      appointmentFromFormValues(watchedStops?.[index] ?? {}),
+    ),
+  );
+
   /** Conector de kilómetros: solo cuando la parada tiene otra antes en el timeline. */
   const renderSegmentConnector = (index: number) => {
     const position = orderedStopIndices.findIndex(
@@ -1306,6 +1329,12 @@ export function RouteStep({ form, stopsFieldArray }: RouteStepProps) {
           )}
         </div>
       </div>
+
+      {orderAgainstAppointments ? (
+        <StopTimeNotice className="text-sm" role="note">
+          {appointmentCopy.orderMismatch}
+        </StopTimeNotice>
+      ) : null}
 
       {/* D4: Timeline layout — Origen */}
       <div>

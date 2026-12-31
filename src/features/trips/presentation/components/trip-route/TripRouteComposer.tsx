@@ -41,6 +41,7 @@ import {
   type RouteStopCategory,
   type TripScheduleTimes,
 } from "./tripRouteDetailHelpers";
+import { StopAppointmentLine } from "../trip-appointment/StopAppointmentText";
 
 const copy = tripDetailCopy.route;
 
@@ -200,6 +201,7 @@ export function TripRouteMasterRow({
           ) : (
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
           )}
+          {row.stop ? <StopAppointmentLine stop={row.stop} /> : null}
         </div>
       </div>
       </button>

@@ -267,6 +267,22 @@ describe("planReturnHelpers", () => {
     expect(badge?.label).toMatch(/a bordo/i);
   });
 
+  it("el regreso no hereda la cita de la carga y las demás paradas conservan la suya", () => {
+    const appointmentFrom = new Date("2027-01-12T11:00:00-06:00");
+    const withAppointment = { ...origin, appointmentFrom, appointmentTo: null };
+    const pending = buildPlanReturnPendingStops({
+      orderedStops: [origin, saltillo, { ...torreon, appointmentFrom }],
+      returnDestination: destinationFromPickupStop(withAppointment),
+      timing: "at_end",
+      hasPendingDeliveries: true,
+    });
+    expect(pending.find((p) => !p.id)?.appointmentFrom).toBeUndefined();
+    expect(pending.find((p) => p.id === "torreon")).toMatchObject({
+      appointmentFrom: appointmentFrom.toISOString(),
+      appointmentTo: null,
+    });
+  });
+
   it("buildPlanReturnPendingStops at_end demotes destination and inserts return", () => {
     const dest = destinationFromPickupStop(origin);
     const pending = buildPlanReturnPendingStops({

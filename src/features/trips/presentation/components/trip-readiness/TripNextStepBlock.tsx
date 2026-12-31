@@ -54,6 +54,8 @@ export type TripNextStepBlockProps = {
   onPlanReturn?: () => void;
   /** Description ya resuelta (F8/F9: blockers / create / borrador). */
   description?: string;
+  /** Cita de la parada que toca; sin cita no se manda. */
+  appointmentSlot?: ReactNode;
   /**
    * Título contextual largo bajo «Qué sigue» (p. ej. «Registrar salida — Parada 2 · Escala»).
    * Si falta, usa Despachar… / Ir a Seguimiento según fase.
@@ -396,6 +398,7 @@ function AlsoFooter({ footer }: { footer: TripNextStepAlsoFooter }) {
  * Enmienda NS: «Siguiente paso» / «Qué sigue»; chips siempre visibles; NS7 flota.
  */
 export function TripNextStepBlock({
+  appointmentSlot,
   plan,
   confirmReserveSlot,
   onNavigateTab,
@@ -521,6 +524,7 @@ export function TripNextStepBlock({
           <p className="mt-0.5 text-[13px] text-muted-foreground">
             {bodyDescription}
           </p>
+          {appointmentSlot}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {secondaries.map((action) => {

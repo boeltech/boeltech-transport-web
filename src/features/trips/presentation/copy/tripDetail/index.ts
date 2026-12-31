@@ -1,3 +1,4 @@
+import { appointmentCopy } from "./appointmentCopy";
 import { billingCopy } from "./billingCopy";
 import { cargoCopy } from "./cargoCopy";
 import { costsCopy } from "./costsCopy";
@@ -18,6 +19,7 @@ import { tripOrderCopy } from "./tripOrderCopy";
 export const tripDetailCopy = {
   tracking: trackingCopy,
   stopTimes: stopTimesCopy,
+  appointment: appointmentCopy,
   operation: operationCopy,
   fleetSnapshot: fleetSnapshotCopy,
   tripOrder: tripOrderCopy,
@@ -31,6 +33,7 @@ export const tripDetailCopy = {
 } as const;
 
 export {
+  appointmentCopy,
   billingCopy,
   cargoCopy,
   costsCopy,

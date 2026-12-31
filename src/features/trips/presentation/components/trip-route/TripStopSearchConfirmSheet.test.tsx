@@ -21,6 +21,7 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
     variant,
     anatomy,
     onChangeLocation,
+    addressReplaced,
     initialData,
   }: {
     open: boolean;
@@ -44,8 +45,10 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
     hideChromeHeader?: boolean;
     variant?: string;
     anatomy?: string;
-    onChangeLocation?: () => void;
+    onChangeLocation?: (appointment: { appointmentFrom?: string }) => void;
+    addressReplaced?: boolean;
     initialData?: {
+      appointmentFrom?: string;
       locationName?: string;
       latitude?: number | null;
       longitude?: number | null;
@@ -81,11 +84,17 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
         data-hide-header={hideChromeHeader ? "true" : "false"}
         data-variant={variant ?? "sheet"}
         data-anatomy={anatomy ?? "cards"}
+        data-appointment={initialData?.appointmentFrom ?? ""}
+        data-address-replaced={String(addressReplaced)}
       >
         <span>{heading}</span>
         <span>{primaryActionLabel}</span>
         {onChangeLocation ? (
-          <button type="button" onClick={onChangeLocation}>
+          <button type="button" 
+            onClick={() =>
+              onChangeLocation({ appointmentFrom: initialData?.appointmentFrom })
+            }
+          >
             {copy.action.changeLocation}
           </button>
         ) : null}
@@ -193,6 +202,37 @@ describe("TripStopSearchConfirmSheet F9c", () => {
     expect(
       screen.getByRole("button", { name: copy.action.changeLocation }),
     ).toBeInTheDocument();
+  });
+
+  it("al editar guarda la parada; cambiar de lugar conserva la cita y lo avisa", async () => {
+    const user = userEvent.setup();
+    render(
+      <TripStopSearchConfirmSheet
+        open
+        mode="edit"
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        category="destination"
+        initialData={{
+          stopCategory: "destination",
+          stopType: ["destination", "delivery"],
+          locationName: "Soriana Hiper",
+          appointmentFrom: "2027-01-12T11:00",
+        }}
+      />,
+    );
+    expect(screen.getByText("Guardar parada")).toBeInTheDocument();
+    expect(screen.queryByText(copy.panel.useAsDestination)).not.toBeInTheDocument();
+    expect(screen.getByTestId("stop-form-inner")).toHaveAttribute(
+      "data-address-replaced",
+      "false",
+    );
+
+    await user.click(screen.getByRole("button", { name: copy.action.changeLocation }));
+    await user.click(screen.getByText("pick-map-result"));
+    const form = screen.getByTestId("stop-form-inner");
+    expect(form).toHaveAttribute("data-appointment", "2027-01-12T11:00");
+    expect(form).toHaveAttribute("data-address-replaced", "true");
   });
 
   it("shows the Buscar→Confirmar stepper only while searching (D3)", async () => {

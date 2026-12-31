@@ -4,10 +4,12 @@
  */
 
 import type { PendingQueueUrgency } from "@shared/ui/pending-queue";
+import { formatDayMonth, utcIsoToLocalInput } from "@shared/utils/dateUtils";
 
 export type AttentionRowId =
   | "rep_exceptions"
   | "overdue_trips"
+  | "overdue_appointments"
   | "approvals"
   | "overdue_ar"
   | "fiscal_attention"
@@ -62,6 +64,13 @@ export const ATTENTION_ROW_CATALOG: readonly AttentionRowDefinition[] = [
   {
     id: "overdue_trips",
     title: "Viajes con retraso",
+    area: "Operación",
+    ctaLabel: "Ver viajes",
+    urgency: "warning",
+  },
+  {
+    id: "overdue_appointments",
+    title: "Citas vencidas sin llegada",
     area: "Operación",
     ctaLabel: "Ver viajes",
     urgency: "warning",
@@ -230,6 +239,20 @@ export function formatOverdueTripsBreakdown(
     parts.push(`${arrivalLate} llegada tarde`);
   }
   return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+/** «La más antigua venció a las 15:30»; con fecha si no fue hoy. Hora de México. */
+export function formatOverdueAppointmentsBreakdown(
+  oldestDueAt: string | null,
+  now: Date = new Date(),
+): string | undefined {
+  if (!oldestDueAt) return undefined;
+  const local = utcIsoToLocalInput(oldestDueAt);
+  if (!local) return undefined;
+  const clock = local.slice(11, 16);
+  return local.slice(0, 10) === utcIsoToLocalInput(now.toISOString()).slice(0, 10)
+    ? `La más antigua venció a las ${clock}`
+    : `La más antigua venció el ${formatDayMonth(oldestDueAt)}, ${clock}`;
 }
 
 export function formatDocumentExpiryBreakdown(input: {

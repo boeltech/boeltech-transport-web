@@ -39,8 +39,12 @@ import {
   useVehicle,
 } from "@features/vehicles/application";
 import { useCloneTrip } from "@features/trips/application";
-import { canAllowExpiredDocs } from "@features/trips/domain";
+import {
+  canAllowExpiredDocs,
+  TRIP_CLONE_APPOINTMENTS_NOT_COPIED,
+} from "@features/trips/domain";
 import { cloneTripCopy } from "../copy/cloneTripCopy";
+import { appointmentCopy } from "../copy/tripDetail/appointmentCopy";
 import { classifyDriverDocumentationBlock } from "../pages/create/tripAssignmentDrivers";
 import { tripScheduleDateTimeFieldProps } from "../scheduleDateTimeField";
 
@@ -177,11 +181,17 @@ function CloneTripSheetBody({
       });
 
       // D6: máx. 1 toast warning agrupado (no bucle N).
-      if (result.warnings?.length) {
+      const overlapWarnings = (result.warnings ?? []).filter(
+        (w) => w.code !== TRIP_CLONE_APPOINTMENTS_NOT_COPIED,
+      );
+      if (overlapWarnings.length !== (result.warnings?.length ?? 0)) {
+        toast({ title: appointmentCopy.notCopied, variant: "info" });
+      }
+      if (overlapWarnings.length > 0) {
         toast({
           title: copy.toast.overlapWarningTitle,
           description: formatGroupedWarningDescription(
-            result.warnings.map((w) => w.message),
+            overlapWarnings.map((w) => w.message),
           ),
           variant: "warning",
         });

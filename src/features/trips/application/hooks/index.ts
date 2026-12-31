@@ -28,6 +28,7 @@ export { useRegisterTrackingEvent } from "./tracking/useRegisterTrackingEvent";
 export { useCreateTrackingEventBatch } from "./tracking/useCreateTrackingEventBatch";
 export {
   useCorrectStopTime,
+  useSetStopAppointment,
   useResolveStopTimeReport,
 } from "./tracking/useStopTimeMutations";
 export { useCloseTrackingIncident } from "./tracking/useCloseTrackingIncident";
