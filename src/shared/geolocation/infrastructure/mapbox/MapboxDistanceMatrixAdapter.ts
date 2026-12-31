@@ -13,6 +13,7 @@ import type {
   GeoProviderId,
   DistanceSource,
   DistanceConfidence,
+  SegmentDistanceOutcome,
 } from "@shared/geolocation/contracts/geoPorts";
 
 interface SegmentDistanceResultApi {
@@ -22,6 +23,8 @@ interface SegmentDistanceResultApi {
   readonly source: DistanceSource;
   readonly confidence: DistanceConfidence;
   readonly computedAt: string;
+  /** Una API anterior no lo manda: se deduce de `source`. */
+  readonly outcome?: SegmentDistanceOutcome;
 }
 
 interface SegmentsBatchPayloadApi {
@@ -82,6 +85,9 @@ function mapApiSegmentToResult(data: SegmentDistanceResultApi): SegmentDistanceR
     source: data.source,
     confidence: data.confidence,
     computedAt: data.computedAt,
+    outcome:
+      data.outcome ??
+      (data.source === "mapbox_matrix" ? "map" : "no_response"),
   };
 }
 

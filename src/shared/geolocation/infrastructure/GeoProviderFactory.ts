@@ -63,6 +63,7 @@ class StubDistanceMatrixProvider implements DistanceMatrixProvider {
         source: "haversine_fallback" as const,
         confidence: "low" as const,
         computedAt: new Date().toISOString(),
+        outcome: "not_configured" as const,
       };
     });
     return { ok: true, data };

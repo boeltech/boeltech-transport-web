@@ -5,9 +5,19 @@
  * Conserva F9b: selectionConfirm=immediate. F9d: seed solo al abrir.
  */
 
-import { useEffect, useCallback, useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import {
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { AlertCircle, Check, Loader2 } from "lucide-react";
 
+import { TripChangeDialogPendingError } from "@features/trips/application";
+import { useMediaQuery } from "@shared/hooks/useMediaQuery";
+import { segmentPairKey, useSegmentDistances } from "@shared/geolocation";
 import type { LatLng } from "@shared/geolocation/contracts/geoPorts";
 import { Button } from "@shared/ui/button";
 import { Checkbox } from "@shared/ui/checkbox";
@@ -28,12 +38,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
-import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
 import { tripDetailCopy, wizardCopy } from "../../copy";
 import {
   StopFormSheet,
+  type StopFormPlace,
   type StopFormSheetProps,
+  type StopFormSubmitMeta,
 } from "../../pages/create/components/StopFormSheet";
 import {
   addressSearchItemToDialogSlice,
@@ -46,8 +57,20 @@ import {
   composerStopTypes,
   type ComposerWaypointOperations,
 } from "./buildReplaceStopsPayload";
+import { ManualDistanceQuestions } from "./ManualDistanceQuestions";
 import { ownerTypesForRouteSlot, isAllowedRoutePickerItem } from "./routeAddressPickerOwnerTypes";
-import { type RouteStopCategory } from "./tripRouteDetailHelpers";
+import {
+  segmentDistanceMessages,
+  type SegmentDistanceMessage,
+} from "./segmentDistanceMessages";
+import {
+  askedSegments,
+  segmentsToQuery,
+  type KeptManualSegments,
+  type SegmentDistancePlan,
+} from "./segmentDistances";
+import type { AnsweredDistances } from "./useRouteDistances";
+import { formatRouteKm, type RouteStopCategory } from "./tripRouteDetailHelpers";
 
 const copy = tripDetailCopy.route;
 
@@ -59,8 +82,26 @@ export type TripStopSearchConfirmStep = "search" | "confirm";
 
 export type TripStopSearchConfirmSheetProps = Omit<
   StopFormSheetProps,
-  "variant" | "hideChromeHeader" | "selectionConfirm" | "primaryActionLabel" | "consequences"
+  | "variant"
+  | "hideChromeHeader"
+  | "selectionConfirm"
+  | "primaryActionLabel"
+  | "consequences"
+  | "consequencesPlacement"
+  | "footerNotice"
+  | "waitingLabel"
+  | "onPlaceChange"
+  | "onSubmit"
 > & {
+  onSubmit: (
+    data: StopFormData,
+    meta?: StopFormSubmitMeta & { distances?: AnsweredDistances },
+  ) => void | Promise<void>;
+  /**
+   * Qué pasa con los km de la ruta si se guarda esta parada. Sin ella el panel no
+   * consulta ni habla de distancias (Planear retorno las resuelve al guardar).
+   */
+  planDistances?: (stop: StopFormData) => SegmentDistancePlan[];
   /** Paso inicial al abrir. Completar domicilio → confirm; captura vacía → search. */
   initialStep?: TripStopSearchConfirmStep;
   category?: RouteStopCategory;
@@ -73,12 +114,6 @@ export type TripStopSearchConfirmSheetProps = Omit<
    */
   consequenceFromLabel?: string | null;
   consequenceToLabel?: string | null;
-  /**
-   * Coords del vecino fijo para preview O↔D (origen edit → dest; destino edit → origin).
-   * Escala: omitir → pending «al guardar» (D-EP-4).
-   */
-  consequenceNeighborLatitude?: number | null;
-  consequenceNeighborLongitude?: number | null;
   /**
    * Ctx del header (artboard): `{código viaje} · parada N de M · {rol}`.
    * Si falta, el header solo muestra título + descripción.
@@ -114,12 +149,6 @@ function consequencesTitle(category: RouteStopCategory | undefined): string {
   if (category === "origin") return copy.panel.consequencesTitleOrigin;
   if (category === "destination") return copy.panel.consequencesTitleDestination;
   return copy.panel.consequencesTitleWaypoint;
-}
-
-function formatConsequenceKm(km: number): string {
-  return copy.panel.consequenceDistance(
-    km.toLocaleString("es-MX", { maximumFractionDigits: 0 }),
-  );
 }
 
 function sameText(a?: string | null, b?: string | null): boolean {
@@ -164,32 +193,36 @@ function routeFieldsChanged(
   );
 }
 
-/** Preview de distancia del candidato (nunca total persistido stale). */
-function consequenceDistanceCopy(args: {
-  category: RouteStopCategory;
-  draftLat: number | null | undefined;
-  draftLng: number | null | undefined;
-  neighborLat: number | null | undefined;
-  neighborLng: number | null | undefined;
-}): string {
-  if (args.category === "waypoint") {
-    return copy.panel.consequenceDistancePendingSave;
-  }
-  const estimated = estimateRoadDistanceKm(
-    args.draftLat,
-    args.draftLng,
-    args.neighborLat,
-    args.neighborLng,
+function toPlaceFields(place: StopFormPlace): Partial<StopFormData> {
+  return {
+    locationName: place.locationName,
+    latitude: place.latitude ?? undefined,
+    longitude: place.longitude ?? undefined,
+  };
+}
+
+function DistanceMessage({ message }: { message: SegmentDistanceMessage }) {
+  if (message.tone === "plain") return message.text;
+  const [before, after] = message.strong
+    ? message.text.split(message.strong)
+    : [message.text, ""];
+  return (
+    <span className="inline-flex items-start gap-1.5 align-top">
+      {message.tone === "calculating" ? (
+        <Loader2
+          className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
+          aria-hidden
+        />
+      ) : (
+        <AlertCircle className="h-4 w-4 shrink-0 text-warning" aria-hidden />
+      )}
+      <span>
+        {before}
+        {message.strong ? <b className="font-semibold">{message.strong}</b> : null}
+        {after}
+      </span>
+    </span>
   );
-  if (estimated != null && Number.isFinite(estimated)) {
-    return formatConsequenceKm(estimated);
-  }
-  const hasDraftGeo = args.draftLat != null && args.draftLng != null;
-  const hasNeighborGeo = args.neighborLat != null && args.neighborLng != null;
-  if (!hasDraftGeo || !hasNeighborGeo) {
-    return copy.panel.consequenceDistancePending;
-  }
-  return copy.panel.consequenceDistancePendingSave;
 }
 
 /**
@@ -309,8 +342,7 @@ export function TripStopSearchConfirmSheet({
   clientId = null,
   consequenceFromLabel = null,
   consequenceToLabel = null,
-  consequenceNeighborLatitude = null,
-  consequenceNeighborLongitude = null,
+  planDistances,
   contextLine = null,
   waypointPositionLabel = null,
   ...stopFormProps
@@ -354,6 +386,79 @@ export function TripStopSearchConfirmSheet({
     }
     wasOpenRef.current = open;
   }, [open, initialStep, initialData]);
+
+  const [place, setPlace] = useState<StopFormPlace | null>(null);
+  const [keptManual, setKeptManual] = useState<KeptManualSegments>(new Set());
+  const [isWaiting, setIsWaiting] = useState(false);
+  const questionsRef = useRef<HTMLDivElement | null>(null);
+  const isWide = useMediaQuery("(min-width: 640px)");
+
+  const plan = useMemo(
+    () =>
+      planDistances && step === "confirm" && place
+        ? planDistances({ ...confirmSeed, ...toPlaceFields(place) })
+        : null,
+    [planDistances, step, place, confirmSeed],
+  );
+  const segments = plan ? segmentsToQuery(plan) : [];
+  const { results, isCalculating, resolve } = useSegmentDistances(segments);
+  const messages = useMemo(
+    () => (plan ? segmentDistanceMessages(plan, results, isCalculating) : []),
+    [plan, results, isCalculating],
+  );
+  const asked = plan ? askedSegments(plan) : [];
+  const hasQuestions = asked.some((item) => results.has(item.key));
+
+  /** Cambia si se cancela, se vuelve a Buscar o se mueve el punto. */
+  const attemptRef = useRef(0);
+  const placeKey = segments.map(segmentPairKey).join("|");
+  useEffect(
+    () => () => {
+      attemptRef.current += 1;
+    },
+    [step, placeKey],
+  );
+
+  const handleStopSubmit = async (
+    data: StopFormData,
+    meta?: StopFormSubmitMeta,
+  ) => {
+    if (!planDistances || meta?.onlyAppointmentChanged) {
+      await onSubmit(data, meta);
+      return;
+    }
+    const submittedPlan = planDistances(data);
+    const wanted = segmentsToQuery(submittedPlan);
+    const attempt = attemptRef.current;
+    const isKnown = (key: string) => results.has(key);
+    const asksUnseen = askedSegments(submittedPlan).some(
+      (item) => !isKnown(item.key),
+    );
+    let found = results;
+    if (wanted.some((segment) => !isKnown(segmentPairKey(segment)))) {
+      setIsWaiting(true);
+      try {
+        found = await resolve(wanted);
+      } finally {
+        setIsWaiting(false);
+      }
+      // Canceló o cambió de lugar mientras se esperaba: no se guarda nada.
+      if (attempt !== attemptRef.current) {
+        throw new TripChangeDialogPendingError();
+      }
+    }
+    if (asksUnseen) {
+      // La pregunta apenas aparece: se guarda cuando la persona la haya visto.
+      window.setTimeout(() => {
+        questionsRef.current?.querySelector<HTMLElement>("input")?.focus();
+      }, 0);
+      throw new TripChangeDialogPendingError();
+    }
+    await onSubmit(data, {
+      ...meta,
+      distances: { results: found, kept: keptManual },
+    });
+  };
 
   const title = panelTitle(resolvedCategory, heading, mode);
   const panelDescription = description ?? copy.panel.chooseDescription;
@@ -404,15 +509,6 @@ export function TripStopSearchConfirmSheet({
         resolvedCategory === "destination"
           ? draftLabel || copy.composer.destinationSlot
           : consequenceToLabel?.trim() || copy.composer.destinationSlot;
-      const draftLat = live.latitude ?? confirmSeed?.latitude ?? null;
-      const draftLng = live.longitude ?? confirmSeed?.longitude ?? null;
-      const km = consequenceDistanceCopy({
-        category: resolvedCategory,
-        draftLat,
-        draftLng,
-        neighborLat: consequenceNeighborLatitude,
-        neighborLng: consequenceNeighborLongitude,
-      });
       return (
         <div
           className="w-full rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground"
@@ -423,7 +519,11 @@ export function TripStopSearchConfirmSheet({
           </p>
           <ul className="list-disc space-y-1 pl-4">
             <li>{copy.panel.consequenceSaveRoute(from || "—", to || "—")}</li>
-            <li>{km}</li>
+            {messages.map((message) => (
+              <li key={message.text} className="text-foreground">
+                <DistanceMessage message={message} />
+              </li>
+            ))}
             <li>{copy.panel.consequenceCartaPorte}</li>
           </ul>
         </div>
@@ -434,8 +534,7 @@ export function TripStopSearchConfirmSheet({
       step,
       consequenceFromLabel,
       consequenceToLabel,
-      consequenceNeighborLatitude,
-      consequenceNeighborLongitude,
+      messages,
       resolvedCategory,
       confirmSeed,
     ],
@@ -620,6 +719,11 @@ export function TripStopSearchConfirmSheet({
                 ariaLabel={`${title}: ${copy.panel.searchPlace}`}
                 onlyGeolocated
               />
+              {isWaypointSearch ? (
+                <p className="text-xs text-foreground">
+                  {copy.distance.searchHint}
+                </p>
+              ) : null}
               <p className="text-xs text-muted-foreground">
                 {copy.panel.searchFooterHint}
               </p>
@@ -639,12 +743,27 @@ export function TripStopSearchConfirmSheet({
           </>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {planDistances ? (
+              <p role="status" className="sr-only">
+                {messages.map((message) => message.text).join(" ")}
+                {asked
+                  .filter((item) => results.has(item.key))
+                  .map(
+                    (item) =>
+                      ` ${copy.distance.manualChanged(
+                        item.manual.fromLabel,
+                        item.manual.toLabel,
+                        formatRouteKm(item.manual.km),
+                      )}`,
+                  )}
+              </p>
+            ) : null}
             <StopFormSheet
               {...stopFormProps}
               key={`stop-form-session-${formSessionKey}`}
               open
               onOpenChange={onOpenChange}
-              onSubmit={onSubmit}
+              onSubmit={handleStopSubmit}
               initialData={confirmSeed}
               mode={mode}
               heading={title}
@@ -663,6 +782,21 @@ export function TripStopSearchConfirmSheet({
                   : primaryActionForCategory(resolvedCategory)
               }
               consequences={renderConsequences}
+              consequencesPlacement={!planDistances ? "body" : isWide ? "footer" : "place"}
+              footerNotice={
+                hasQuestions ? (
+                  <div ref={questionsRef} className="space-y-3">
+                    <ManualDistanceQuestions
+                      asked={asked}
+                      results={results}
+                      kept={keptManual}
+                      onKeptChange={setKeptManual}
+                    />
+                  </div>
+                ) : null
+              }
+              waitingLabel={isWaiting ? copy.distance.calculating : null}
+              onPlaceChange={planDistances ? setPlace : undefined}
               hideChromeHeader
             />
           </div>

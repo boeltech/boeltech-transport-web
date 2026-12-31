@@ -210,8 +210,14 @@ export type {
 
 export interface StopFormSubmitMeta {
   /** Solo cambió la cita: se guarda aparte, sin tocar la ruta. */
-  onlyAppointmentChanged: true;
+  onlyAppointmentChanged?: true;
 }
+
+export type StopFormPlace = {
+  locationName: string;
+  latitude: number | null;
+  longitude: number | null;
+};
 
 export interface StopFormSheetProps {
   open: boolean;
@@ -276,6 +282,14 @@ export interface StopFormSheetProps {
         exteriorNumber?: string | null;
         isDirty?: boolean;
       }) => ReactNode);
+  /** `flat`: la caja va al final del cuerpo, bajo el lugar o fija sobre los botones. */
+  consequencesPlacement?: "body" | "place" | "footer";
+  /** `flat`: contenido fijo sobre los botones (p. ej. una pregunta). */
+  footerNotice?: ReactNode;
+  /** `flat`: mientras tenga texto, el botón espera y lo muestra. */
+  waitingLabel?: string | null;
+  /** Avisa el nombre y el punto que tiene el formulario. */
+  onPlaceChange?: (place: StopFormPlace) => void;
   /** Si true, el padre ya pintó título/stepper (panel único). */
   hideChromeHeader?: boolean;
   /**
@@ -411,6 +425,10 @@ export function StopFormSheet({
   selectionConfirm = "sheet",
   primaryActionLabel,
   consequences = null,
+  consequencesPlacement = "body",
+  footerNotice = null,
+  waitingLabel = null,
+  onPlaceChange,
   hideChromeHeader = false,
   anatomy = "cards",
   onChangeLocation,
@@ -1284,6 +1302,17 @@ export function StopFormSheet({
     setError,
     submitDialog,
   ]);
+
+  const placeName = displayStop.locationName ?? "";
+  const placeLatitude = displayStop.latitude ?? null;
+  const placeLongitude = displayStop.longitude ?? null;
+  useEffect(() => {
+    onPlaceChange?.({
+      locationName: placeName,
+      latitude: placeLatitude,
+      longitude: placeLongitude,
+    });
+  }, [onPlaceChange, placeName, placeLatitude, placeLongitude]);
 
   useEffect(() => {
     if (!validationActive && !inlineSatError) return;
@@ -2201,6 +2230,24 @@ export function StopFormSheet({
     />
   );
 
+  const flatConsequences =
+    typeof consequences === "function"
+      ? consequences({
+          locationName: displayStop.locationName ?? "",
+          latitude: displayStop.latitude ?? null,
+          longitude: displayStop.longitude ?? null,
+          street: displayStop.street ?? null,
+          postalCode: displayStop.postalCode ?? null,
+          satCountryCode: displayStop.satCountryCode ?? null,
+          satStateCode: displayStop.satStateCode ?? null,
+          satMunicipalityCode: displayStop.satMunicipalityCode ?? null,
+          exteriorNumber: displayStop.exteriorNumber ?? null,
+          isDirty,
+        })
+      : consequences;
+  const footerConsequences =
+    consequencesPlacement === "footer" ? flatConsequences : null;
+
   const formBodyFlat = (
     <div ref={flatBodyRef} className="space-y-4">
       {flatSaveAlertVisible ? (
@@ -2260,6 +2307,7 @@ export function StopFormSheet({
           }
         />
       ) : null}
+      {consequencesPlacement === "place" ? flatConsequences : null}
       {appointmentReview}
 
       {isBranchOriginPrefill ? (
@@ -2836,61 +2884,65 @@ export function StopFormSheet({
         />
       </div>
 
-      {typeof consequences === "function"
-        ? consequences({
-            locationName: displayStop.locationName ?? "",
-            latitude: displayStop.latitude ?? null,
-            longitude: displayStop.longitude ?? null,
-            street: displayStop.street ?? null,
-            postalCode: displayStop.postalCode ?? null,
-            satCountryCode: displayStop.satCountryCode ?? null,
-            satStateCode: displayStop.satStateCode ?? null,
-            satMunicipalityCode: displayStop.satMunicipalityCode ?? null,
-            exteriorNumber: displayStop.exteriorNumber ?? null,
-            isDirty,
-          })
-        : consequences}
+      {consequencesPlacement === "body" ? flatConsequences : null}
     </div>
   );
 
   const formFooterFlat = (
-    <div className="flex w-full flex-row items-center gap-2">
-      <p className="mr-auto text-xs text-muted-foreground">
-        {missingRequiredFields.length === 0 ? (
-          stopForm.flat.footerReady
-        ) : (
-          <>
-            {stopForm.flat.footerMissing(missingRequiredFields.length)}
-            {" · "}
-            <button
-              type="button"
-              className="font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={handleFlatSeeMissing}
-            >
-              {stopForm.flat.footerSee}
-            </button>
-          </>
-        )}
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => closeDialog()}
-      >
-        {stopForm.action.cancel}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        disabled={saveDisabled || isPersistingClientAddress}
-        data-stop-submit=""
-        onClick={() => handlePrimaryFooterAction()}
-      >
-        {flatSaveAlertVisible
-          ? stopForm.flat.retry
-          : (primaryActionLabel ?? stopForm.action.save)}
-      </Button>
+    <div className="flex w-full flex-col gap-3">
+      {footerConsequences || footerNotice ? (
+        // En celular el pie completo ocupa 45 % del alto como máximo: se desplaza esto,
+        // los botones no se mueven.
+        <div className="max-h-[max(6rem,calc(45dvh-11.5rem))] space-y-3 overflow-y-auto sm:max-h-[50dvh]">
+          {footerConsequences}
+          {footerNotice}
+        </div>
+      ) : null}
+      <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+        <p className="text-xs text-muted-foreground sm:mr-auto">
+          {missingRequiredFields.length === 0 ? (
+            stopForm.flat.footerReady
+          ) : (
+            <>
+              {stopForm.flat.footerMissing(missingRequiredFields.length)}
+              {" · "}
+              <button
+                type="button"
+                className="font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={handleFlatSeeMissing}
+              >
+                {stopForm.flat.footerSee}
+              </button>
+            </>
+          )}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-11 text-sm sm:h-8 sm:text-xs"
+          onClick={() => closeDialog()}
+        >
+          {stopForm.action.cancel}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className={cn(
+            "h-11 text-sm sm:h-8 sm:text-xs",
+            waitingLabel && "disabled:opacity-100",
+          )}
+          isLoading={Boolean(waitingLabel)}
+          disabled={saveDisabled || isPersistingClientAddress}
+          data-stop-submit=""
+          onClick={() => handlePrimaryFooterAction()}
+        >
+          {waitingLabel ??
+            (flatSaveAlertVisible
+              ? stopForm.flat.retry
+              : (primaryActionLabel ?? stopForm.action.save))}
+        </Button>
+      </div>
     </div>
   );
 

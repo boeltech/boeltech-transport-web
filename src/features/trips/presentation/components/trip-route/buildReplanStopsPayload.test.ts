@@ -15,6 +15,40 @@ import {
   buildReplanAfterReorderWaypoint,
   toReplanPendingStops,
 } from "./buildReplanStopsPayload";
+import {
+  applySegmentDistances,
+  estimateSegments,
+  planSegmentDistances,
+} from "./segmentDistances";
+
+/** Ruta nueva → km por tramo → lo que se envía, como en la pestaña Ruta. */
+function send(existing: readonly TripStop[], next: CreateStopInput[]) {
+  const plan = planSegmentDistances(
+    existing.map((stop) => mapStopToReplaceStopInput(stop)),
+    next,
+  );
+  return toReplanPendingStops({
+    existing,
+    next: applySegmentDistances(
+      next,
+      plan,
+      estimateSegments(plan),
+      new Set(plan.flatMap((item) => (item.kind === "ask" ? [item.key] : []))),
+    ),
+  });
+}
+
+const sendAfterRemove = (stops: readonly TripStop[], stopId: string) =>
+  send(stops, buildReplanAfterRemoveWaypoint(stops, stopId));
+
+const sendAfterReorder = (
+  stops: readonly TripStop[],
+  stopId: string,
+  direction: "up" | "down",
+) => {
+  const next = buildReplanAfterReorderWaypoint(stops, stopId, direction);
+  return next && send(stops, next);
+};
 
 const santaFe = { latitude: 19.357, longitude: -99.259 };
 const elMarques = { latitude: 20.624, longitude: -100.241 };
@@ -605,7 +639,7 @@ describe("buildReplanAfterRemoveWaypoint", () => {
       city: "CDMX",
     });
 
-    const result = buildReplanAfterRemoveWaypoint(
+    const result = sendAfterRemove(
       [origin, waypoint, dest],
       "stop-wp",
     );
@@ -632,7 +666,7 @@ describe("buildReplanAfterRemoveWaypoint", () => {
       locationName: "Destino",
     });
 
-    const result = buildReplanAfterRemoveWaypoint(
+    const result = sendAfterRemove(
       [origin, waypoint, dest],
       "stop-wp",
     );
@@ -670,7 +704,7 @@ describe("buildReplanAfterRemoveWaypoint", () => {
       city: "CDMX",
     });
 
-    const result = buildReplanAfterRemoveWaypoint(
+    const result = sendAfterRemove(
       [origin, completedWp, pendingWp, dest],
       "stop-wp-pending",
     );
@@ -712,7 +746,7 @@ describe("buildReplanAfterRemoveWaypoint", () => {
       distanceSource: "haversine_fallback",
     });
 
-    const result = buildReplanAfterRemoveWaypoint(
+    const result = sendAfterRemove(
       [origin, waypoint, dest],
       "stop-wp",
     );
@@ -752,7 +786,7 @@ describe("buildReplanAfterRemoveWaypoint", () => {
       distanceSource: "manual",
     });
 
-    const result = buildReplanAfterRemoveWaypoint(
+    const result = sendAfterRemove(
       [origin, waypoint, dest],
       "stop-wp",
     );
@@ -806,7 +840,7 @@ describe("buildReplanAfterReorderWaypoint", () => {
   const ordered = [origin, wp1, wp2, dest];
 
   it("swaps waypoints down and keeps destination id", () => {
-    const result = buildReplanAfterReorderWaypoint(ordered, "stop-wp-1", "down");
+    const result = sendAfterReorder(ordered, "stop-wp-1", "down");
     expect(result).not.toBeNull();
     expect(result!.map((stop) => stop.id)).toEqual([
       "stop-wp-2",
@@ -816,7 +850,7 @@ describe("buildReplanAfterReorderWaypoint", () => {
   });
 
   it("swaps waypoints up", () => {
-    const result = buildReplanAfterReorderWaypoint(ordered, "stop-wp-2", "up");
+    const result = sendAfterReorder(ordered, "stop-wp-2", "up");
     expect(result).not.toBeNull();
     expect(result!.map((stop) => stop.id)).toEqual([
       "stop-wp-2",
@@ -826,19 +860,19 @@ describe("buildReplanAfterReorderWaypoint", () => {
   });
 
   it("returns null at first waypoint up and last waypoint down", () => {
-    expect(buildReplanAfterReorderWaypoint(ordered, "stop-wp-1", "up")).toBeNull();
+    expect(sendAfterReorder(ordered, "stop-wp-1", "up")).toBeNull();
     expect(
-      buildReplanAfterReorderWaypoint(ordered, "stop-wp-2", "down"),
+      sendAfterReorder(ordered, "stop-wp-2", "down"),
     ).toBeNull();
   });
 
   it("excludes immutable stops from reorder payload", () => {
-    const result = buildReplanAfterReorderWaypoint(ordered, "stop-wp-1", "down");
+    const result = sendAfterReorder(ordered, "stop-wp-1", "down");
     expect(result!.some((stop) => stop.id === "stop-origin")).toBe(false);
   });
 
   it("recalculates segment distances after swapping waypoints", () => {
-    const result = buildReplanAfterReorderWaypoint(ordered, "stop-wp-1", "down");
+    const result = sendAfterReorder(ordered, "stop-wp-1", "down");
     expect(result).not.toBeNull();
 
     // Order after swap: origin → wp2 → wp1 → dest

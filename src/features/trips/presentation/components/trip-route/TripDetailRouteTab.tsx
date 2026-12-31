@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, Navigation } from "lucide-react";
+import { AlertCircle, Loader2, Navigation } from "lucide-react";
 
 import { Badge } from "@shared/ui/badge";
 
@@ -56,6 +56,7 @@ import {
   AlertDialogTitle,
 } from "@shared/ui/alert-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
+import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { FormValidationSummary } from "@shared/ui/form";
@@ -95,9 +96,10 @@ import {
   buildReplanAfterRemoveWaypoint,
   buildReplanAfterReorderWaypoint,
   toReplanPendingStops,
-  type ReplanPendingStopInput,
 } from "./buildReplanStopsPayload";
 import { isTripStopImmutableMidTrip } from "./isStopImmutableMidTrip";
+import { planSegmentDistances } from "./segmentDistances";
+import { useRouteDistances, type AnsweredDistances } from "./useRouteDistances";
 import {
   buildRouteDistanceSegments,
   buildRouteMasterRowsFromOrdered,
@@ -255,6 +257,7 @@ export interface TripDetailRouteTabProps {
   onEditingChange?: (editing: boolean) => void;
   /** Conductor: no se le habla de facturar. */
   isDriverPortal?: boolean;
+  isClientPortal?: boolean;
 }
 
 function getDisplayOrder(stop: TripStop, ordered: readonly TripStop[]): number {
@@ -339,6 +342,7 @@ export function TripDetailRouteTab({
   legacyRoute,
   onEditingChange,
   isDriverPortal = false,
+  isClientPortal = false,
 }: TripDetailRouteTabProps) {
   void _returnReplanRequired;
   const { toast } = useToast();
@@ -445,9 +449,18 @@ export function TripDetailRouteTab({
     });
   };
 
+  const routeDistances = useRouteDistances();
+  /** Qué acción espera al mapa, para decirlo en su botón. */
+  const [distancesFor, setDistancesFor] = useState<"fill" | "remove" | null>(
+    null,
+  );
+  const isCalculatingDistances = routeDistances.isCalculating;
   // F0: espejo Destino→scheduledArrival lo hace la API en replace/replan/append.
   const isRouteMutationPending =
-    replaceStops.isPending || replanStops.isPending || setAppointment.isPending;
+    replaceStops.isPending ||
+    replanStops.isPending ||
+    setAppointment.isPending ||
+    isCalculatingDistances;
   const routeActionsDisabled = isRouteMutationPending || routeBlockedVisible;
 
   const needsFiscalConfirm = shouldFlagFiscalAttentionAfterTripMutation({
@@ -459,6 +472,8 @@ export function TripDetailRouteTab({
     () => orderedStops.map((stop) => stop.id).join("|"),
     [orderedStops],
   );
+  const latestStopsSyncKeyRef = useRef(stopsSyncKey);
+  latestStopsSyncKeyRef.current = stopsSyncKey;
   const prevStopsSyncKeyRef = useRef(stopsSyncKey);
   useEffect(() => {
     if (prevStopsSyncKeyRef.current === stopsSyncKey) return;
@@ -470,6 +485,29 @@ export function TripDetailRouteTab({
 
   const { origin, destination, waypoints, ordered } =
     groupStopsForRouteDetail(orderedStops);
+
+  const savedRoute = ordered.map((stop) => mapStopToReplaceStopInput(stop));
+
+  /** Km de la ruta nueva; `null` si se canceló o la ruta cambió mientras tanto. */
+  const withDistances = async (
+    next: CreateStopInput[],
+    options?: { fillMissing?: boolean; answered?: AnsweredDistances },
+  ) => {
+    const syncKey = stopsSyncKey;
+    const resolved = await routeDistances.resolveDistances({
+      previous: savedRoute,
+      next,
+      ...options,
+    });
+    if (resolved && latestStopsSyncKeyRef.current !== syncKey) {
+      toast({
+        title: copy.alert.routeChangedExternally,
+        variant: "warning",
+      });
+      return null;
+    }
+    return resolved;
+  };
 
   const originCityHint =
     trip.originCity?.trim() || legacyRoute?.originCity?.trim() || "";
@@ -675,21 +713,23 @@ export function TripDetailRouteTab({
   const runReplace = async (
     stops: CreateStopInput[],
     meta?: TripChangeMutationMeta,
+    saved: { title: string; description?: string } = {
+      title: copy.toast.stopsSaved,
+    },
+    acceptedLoss?: StopAppointment | null,
   ) => {
     if (replaceStops.isPending) return false;
     lastRouteMutationErrorRef.current = null;
     try {
-      // Q17 — distancias vía finalizeReplaceStopsPayload (misma que «Calcular distancias»).
-      // Si no se pueden rellenar, la ruta igual queda; el aviso «Faltan distancias» + CTA.
-      const payload = finalizeReplaceStopsPayload(stops);
       await saveAskingForLostAppointments(
         (saveMeta) =>
           replaceStops.mutateAsync(
-            saveMeta ? { stops: payload, meta: saveMeta } : payload,
+            saveMeta ? { stops, meta: saveMeta } : stops,
           ),
         meta,
+        acceptedLoss,
       );
-      toast({ title: copy.toast.stopsSaved, variant: "success" });
+      toast({ ...saved, variant: "success" });
       setEndpointDraft({});
       setCaptureError(null);
       return true;
@@ -701,14 +741,22 @@ export function TripDetailRouteTab({
   };
 
   const runReplan = async (
-    pendingStops: ReplanPendingStopInput[],
-    toastTitle: string = copy.toast.stopsSaved,
+    stops: CreateStopInput[],
     meta?: TripChangeMutationMeta,
+    saved: { title: string; description?: string } = {
+      title: copy.toast.stopsSaved,
+    },
     acceptedLoss?: StopAppointment | null,
+    editingStopId?: string | null,
   ) => {
     if (replanStops.isPending) return false;
     lastRouteMutationErrorRef.current = null;
     try {
+      const pendingStops = toReplanPendingStops({
+        next: stops,
+        existing: orderedStops,
+        editingStopId,
+      });
       await saveAskingForLostAppointments(
         (saveMeta) =>
           replanStops.mutateAsync(
@@ -717,7 +765,7 @@ export function TripDetailRouteTab({
         meta,
         acceptedLoss,
       );
-      toast({ title: toastTitle, variant: "success" });
+      toast({ ...saved, variant: "success" });
       setEndpointDraft({});
       setCaptureError(null);
       return true;
@@ -789,20 +837,18 @@ export function TripDetailRouteTab({
 
   const persistStops = async (
     stops: CreateStopInput[],
-    options?: { editingStopId?: string | null },
+    options?: { fillMissing?: boolean; replan?: boolean },
   ) => {
-    if (showMidTripReplan) {
-      const pending = toReplanPendingStops({
-        next: stops,
-        existing: orderedStops,
-        editingStopId: options?.editingStopId,
-      });
-      return persistRouteChange((meta) => runReplan(pending, copy.toast.stopsSaved, meta), {
-        changeType: "route_replan",
-      });
-    }
-    return persistRouteChange((meta) => runReplace(stops, meta), {
-      changeType: "route_replace",
+    const { fillMissing, replan = showMidTripReplan } = options ?? {};
+    const resolved = await withDistances(stops, { fillMissing });
+    if (!resolved) return false;
+    const saved = {
+      title: copy.toast.stopsSaved,
+      description: resolved.note,
+    };
+    const run = replan ? runReplan : runReplace;
+    return persistRouteChange((meta) => run(resolved.stops, meta, saved), {
+      changeType: replan ? "route_replan" : "route_replace",
     });
   };
 
@@ -821,11 +867,10 @@ export function TripDetailRouteTab({
   };
 
   const handleCalculateDistances = () => {
-    void persistStops(
-      finalizeReplaceStopsPayload(
-        ordered.map((stop) => mapStopToReplaceStopInput(stop)),
-      ),
-    );
+    setDistancesFor("fill");
+    void persistStops(finalizeReplaceStopsPayload(savedRoute), {
+      fillMissing: true,
+    }).finally(() => setDistancesFor(null));
   };
 
   const handleSelectRow = (id: string) => {
@@ -1033,44 +1078,30 @@ export function TripDetailRouteTab({
     const stopId = removeDialog.stopId;
     // El diálogo ya dijo qué cita se pierde.
     const acceptedLoss = removingAppointment;
+    // El diálogo espera al mapa; cancelarlo descarta la consulta.
+    setDistancesFor("remove");
+    const resolved = await withDistances(
+      showMidTripReplan
+        ? buildReplanAfterRemoveWaypoint(orderedStops, stopId)
+        : removeWaypointFromReplaceStopsPayload(orderedStops, stopId),
+    );
+    setDistancesFor(null);
     setRemoveDialog(null);
+    if (!resolved) return;
 
     const execute = async (meta?: TripChangeMutationMeta) => {
-      if (showMidTripReplan) {
-        const pending = buildReplanAfterRemoveWaypoint(orderedStops, stopId);
-        const ok = await runReplan(
-          pending,
-          copy.toast.waypointRemoved,
-          meta,
-          acceptedLoss,
-        );
-        if (ok) {
-          setSelectedId((prev) => (prev === stopId ? null : prev));
-          setCompleteTarget(null);
-          setCaptureError(null);
-        }
-        return ok;
-      }
-      try {
-        const stops = removeWaypointFromReplaceStopsPayload(orderedStops, stopId);
-        await saveAskingForLostAppointments(
-          (saveMeta) =>
-            replaceStops.mutateAsync(
-              saveMeta ? { stops, meta: saveMeta } : stops,
-            ),
-          meta,
-          acceptedLoss,
-        );
-        toast({ title: copy.toast.waypointRemoved, variant: "success" });
+      const run = showMidTripReplan ? runReplan : runReplace;
+      const ok = await run(
+        resolved.stops,
+        meta,
+        { title: copy.toast.waypointRemoved, description: resolved.note },
+        acceptedLoss,
+      );
+      if (ok) {
         setSelectedId((prev) => (prev === stopId ? null : prev));
         setCompleteTarget(null);
-        setCaptureError(null);
-        return true;
-      } catch (error) {
-        lastRouteMutationErrorRef.current = error;
-        surfaceRouteSaveError(error);
-        return false;
       }
+      return ok;
     };
 
     try {
@@ -1087,16 +1118,12 @@ export function TripDetailRouteTab({
     direction: "up" | "down",
   ) => {
     if (!canReplanPendingStops || isRouteMutationPending) return;
-    const pending = buildReplanAfterReorderWaypoint(
+    const next = buildReplanAfterReorderWaypoint(
       orderedStops,
       stop.id,
       direction,
     );
-    if (!pending) return;
-    void persistRouteChange(
-      (meta) => runReplan(pending, copy.toast.stopsSaved, meta),
-      { changeType: "route_replan" },
-    );
+    if (next) void persistStops(next, { replan: true });
   };
 
   const openStopForm = (stop: TripStop) => {
@@ -1190,9 +1217,25 @@ export function TripDetailRouteTab({
     setCompleteTarget(null);
   };
 
+  const buildStopsFromSheet = (data: StopFormData) =>
+    buildReplaceStopsPayload({
+      existingStops: orderedStops,
+      submitted: data,
+      editingStopId:
+        completeTarget?.kind === "edit" ? completeTarget.stopId : null,
+      endpointDraft:
+        completeTarget?.kind === "create" ? endpointDraft : undefined,
+      loadedAppointment:
+        completeTarget?.kind === "edit"
+          ? completeTarget.loadedAppointment
+          : undefined,
+      preserveEditedSnapshotAddressId:
+        showMidTripReplan && completeTarget?.kind === "edit",
+    });
+
   const handleSheetSubmit = async (
     data: StopFormData,
-    submitMeta?: StopFormSubmitMeta,
+    submitMeta?: StopFormSubmitMeta & { distances?: AnsweredDistances },
   ) => {
     if (isRouteMutationPending) return;
     setSheetSubmitError(null);
@@ -1228,16 +1271,7 @@ export function TripDetailRouteTab({
       selectedRow && isDraftWaypointSlotId(selectedRow.id)
         ? selectedRow.id
         : null;
-    const stops = buildReplaceStopsPayload({
-      existingStops: orderedStops,
-      submitted: data,
-      editingStopId,
-      endpointDraft:
-        createTarget?.kind === "create" ? endpointDraft : undefined,
-      loadedAppointment,
-      preserveEditedSnapshotAddressId:
-        showMidTripReplan && Boolean(editingStopId),
-    });
+    const builtStops = buildStopsFromSheet(data);
 
     // Cambió la cita junto con otros datos: primero su motivo, luego la ruta.
     let appointmentReason: string | undefined;
@@ -1271,7 +1305,7 @@ export function TripDetailRouteTab({
     if (
       createTarget?.kind === "create" &&
       !showMidTripReplan &&
-      !canPersistComposerStops(stops)
+      !canPersistComposerStops(builtStops)
     ) {
       const category = createTarget.category;
       if (category === "waypoint") {
@@ -1302,18 +1336,23 @@ export function TripDetailRouteTab({
       return;
     }
 
+    // El panel ya consultó y preguntó: aquí no se consulta de nuevo.
+    const resolved = await withDistances(builtStops, {
+      answered: submitMeta?.distances,
+    });
+    if (!resolved) throw new TripChangeDialogPendingError();
+    const { stops, note } = resolved;
+    const savedToast = { title: copy.toast.stopsSaved, description: note };
+
     if (showMidTripReplan) {
-      const pending = toReplanPendingStops({
-        next: stops,
-        existing: orderedStops,
-        editingStopId,
-      });
       const ok = await persistRouteChange(
         async (meta) => {
           const saved = await runReplan(
-            pending,
-            copy.toast.stopsSaved,
+            stops,
             withAppointment(meta),
+            savedToast,
+            undefined,
+            editingStopId,
           );
           if (saved) finishOk();
           return saved;
@@ -1332,7 +1371,11 @@ export function TripDetailRouteTab({
 
     const ok = await persistRouteChange(
       async (meta) => {
-        const saved = await runReplace(stops, withAppointment(meta));
+        const saved = await runReplace(
+          stops,
+          withAppointment(meta),
+          savedToast,
+        );
         if (saved) finishOk();
         return saved;
       },
@@ -1433,26 +1476,6 @@ export function TripDetailRouteTab({
     panelCategory === "origin" ? null : neighborOriginLabel;
   const consequenceToLabel =
     panelCategory === "destination" ? null : neighborDestinationLabel;
-  const neighborOriginLat =
-    origin?.latitude ?? endpointDraft.origin?.latitude ?? null;
-  const neighborOriginLng =
-    origin?.longitude ?? endpointDraft.origin?.longitude ?? null;
-  const neighborDestinationLat =
-    destination?.latitude ?? endpointDraft.destination?.latitude ?? null;
-  const neighborDestinationLng =
-    destination?.longitude ?? endpointDraft.destination?.longitude ?? null;
-  const consequenceNeighborLatitude =
-    panelCategory === "origin"
-      ? neighborDestinationLat
-      : panelCategory === "destination"
-        ? neighborOriginLat
-        : null;
-  const consequenceNeighborLongitude =
-    panelCategory === "origin"
-      ? neighborDestinationLng
-      : panelCategory === "destination"
-        ? neighborOriginLng
-        : null;
 
   const corridors = corridorsQuery.data ?? [];
   const matchingCorridors = filterCorridorsMatchingCityPair(
@@ -1588,8 +1611,9 @@ export function TripDetailRouteTab({
         clientId={trip.clientId ?? null}
         consequenceFromLabel={consequenceFromLabel}
         consequenceToLabel={consequenceToLabel}
-        consequenceNeighborLatitude={consequenceNeighborLatitude}
-        consequenceNeighborLongitude={consequenceNeighborLongitude}
+        planDistances={(stop) =>
+          planSegmentDistances(savedRoute, buildStopsFromSheet(stop))
+        }
         contextLine={panelContextLine}
         waypointPositionLabel={waypointPositionLabel}
         submitError={sheetSubmitError}
@@ -1814,8 +1838,28 @@ export function TripDetailRouteTab({
       tripStatus === TripStatus.IN_PROGRESS) &&
     isStopOrderAgainstAppointments(ordered.map(getStopAppointment));
 
+  const isFillingDistances = isCalculatingDistances && distancesFor === "fill";
+  const isRemovalWaiting = isCalculatingDistances && distancesFor === "remove";
   const routeAlerts = (
     <>
+      {/* Siempre presente: así el lector de pantalla anuncia el cambio. */}
+      <p
+        role="status"
+        className={cn(
+          "flex items-center gap-2 text-sm",
+          (!isCalculatingDistances || distancesFor) && "sr-only",
+        )}
+      >
+        {isCalculatingDistances ? (
+          <>
+            <Loader2
+              className="h-4 w-4 animate-spin motion-reduce:animate-none"
+              aria-hidden
+            />
+            {copy.distance.calculating}
+          </>
+        ) : null}
+      </p>
       {orderAgainstAppointments ? (
         <StopTimeNotice className="text-sm" role="note">
           {appointmentCopy.orderMismatch}
@@ -1857,11 +1901,17 @@ export function TripDetailRouteTab({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="shrink-0 border-warning/40 bg-background"
+                className={cn(
+                  "shrink-0 border-warning/40 bg-background",
+                  isFillingDistances && "disabled:opacity-100",
+                )}
+                isLoading={isFillingDistances}
                 disabled={routeActionsDisabled}
                 onClick={handleCalculateDistances}
               >
-                {copy.action.calculateDistances}
+                {isFillingDistances
+                  ? copy.distance.calculating
+                  : copy.action.calculateDistances}
               </Button>
             ) : null}
           </AlertDescription>
@@ -1959,7 +2009,7 @@ export function TripDetailRouteTab({
           <TripRouteDistancesCard
             segments={distanceSegments}
             totalKm={totalPlannedKm}
-            isDriverPortal={isDriverPortal}
+            isPortalView={isDriverPortal || isClientPortal}
           />
         </div>
       </div>
@@ -2026,7 +2076,7 @@ export function TripDetailRouteTab({
           <TripRouteDistancesCard
             segments={distanceSegments}
             totalKm={totalPlannedKm}
-            isDriverPortal={isDriverPortal}
+            isPortalView={isDriverPortal || isClientPortal}
           />
         </div>
       </div>
@@ -2052,9 +2102,11 @@ export function TripDetailRouteTab({
       {stopConfirmPanel}
 
       <AlertDialog
-        open={removeDialog?.kind === "confirm"}
+        open={removeDialog?.kind === "confirm" && !routeDistances.dialog}
         onOpenChange={(open) => {
-          if (!open) setRemoveDialog(null);
+          if (open) return;
+          routeDistances.cancel();
+          setRemoveDialog(null);
         }}
       >
         <AlertDialogContent>
@@ -2077,18 +2129,31 @@ export function TripDetailRouteTab({
             />
           ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isRouteMutationPending}>
+            <AlertDialogCancel
+              disabled={isRouteMutationPending && !isRemovalWaiting}
+            >
               {copy.action.keepWaypoint}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={isRouteMutationPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={cn(
+                "gap-2 bg-destructive text-destructive-foreground hover:bg-destructive/90",
+                isRemovalWaiting && "disabled:opacity-100",
+              )}
               onClick={(event) => {
                 event.preventDefault();
                 void handleConfirmRemoveWaypoint();
               }}
             >
-              {copy.action.confirmRemoveWaypoint}
+              {isRemovalWaiting ? (
+                <Loader2
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden
+                />
+              ) : null}
+              {isRemovalWaiting
+                ? copy.distance.calculating
+                : copy.action.confirmRemoveWaypoint}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2179,6 +2244,7 @@ export function TripDetailRouteTab({
       ) : null}
 
       {appointmentDialogs.dialogs}
+      {routeDistances.dialog}
 
       <TripChangeConfirmDialog
         trip={trip}

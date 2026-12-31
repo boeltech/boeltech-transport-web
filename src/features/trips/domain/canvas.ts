@@ -72,7 +72,7 @@ export type ClonedStopInput = CreateStopInput;
 /**
  * Clona stops_snapshot → CreateStopInput (clon estructural F0).
  * Reasigna sequenceOrder 1..N. No clona estimatedArrival/notes/distancias.
- * El relleno de tramos (Haversine×1,30) lo hace `finalizeReplaceStopsPayload`.
+ * Los km de cada tramo se resuelven después (`segmentDistances`).
  */
 export function mapSnapshotToCreateStops(
   snapshot: CorridorStopSnapshot[],

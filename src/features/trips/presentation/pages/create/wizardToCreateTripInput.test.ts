@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { deepToSnake } from "@shared/api/utils/case-transformer";
-import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 import { StopType, type ClientCorridor, type CreateStopInput } from "@features/trips/domain";
 
 import { replaceStopsFromCorridor } from "../../components/trip-route/buildReplaceStopsPayload";
@@ -324,7 +323,7 @@ describe("buildCreateTripInputFromWizardValues — reserve", () => {
     expect(apiCheck.ok).toBe(true);
   });
 
-  it("persists haversine km on cloned corridor stops with coordinates", () => {
+  it("conserva los km ya resueltos de las paradas del corredor", () => {
     const values = {
       vehicleId: "11111111-1111-4111-8111-111111111111",
       driverId: "22222222-2222-4222-8222-222222222222",
@@ -346,12 +345,6 @@ describe("buildCreateTripInputFromWizardValues — reserve", () => {
 
     const origin = { latitude: 19.357, longitude: -99.259 };
     const destination = { latitude: 20.784, longitude: -105.518 };
-    const expectedKm = estimateRoadDistanceKm(
-      origin.latitude,
-      origin.longitude,
-      destination.latitude,
-      destination.longitude,
-    )!;
     const corridor: ClientCorridor = {
       corridorKey: "cdmx-mty",
       originCity: "CDMX",
@@ -388,12 +381,20 @@ describe("buildCreateTripInputFromWizardValues — reserve", () => {
 
     const payload = buildCreateTripInputFromWizardValues(values, {
       createIntent: "reserve",
-      clonedStops: replaceStopsFromCorridor(corridor),
+      clonedStops: replaceStopsFromCorridor(corridor).map((stop, index) =>
+        index === 0
+          ? stop
+          : {
+              ...stop,
+              distanceFromPreviousKm: 874.4,
+              distanceSource: "mapbox_matrix",
+            },
+      ),
     });
 
     expect(payload.stops?.[0]?.distanceFromPreviousKm).toBeUndefined();
-    expect(payload.stops?.[1]?.distanceFromPreviousKm).toBe(expectedKm);
-    expect(payload.stops?.[1]?.distanceSource).toBe("haversine_fallback");
+    expect(payload.stops?.[1]?.distanceFromPreviousKm).toBe(874.4);
+    expect(payload.stops?.[1]?.distanceSource).toBe("mapbox_matrix");
 
     const apiCheck = validateCreateTripApiPayload(payload);
     expect(apiCheck.ok).toBe(true);

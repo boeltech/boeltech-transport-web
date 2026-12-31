@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -12,6 +12,7 @@ import {
   type TripChangePolicy,
   type TripStop,
 } from "@features/trips/domain";
+import { segmentPairKey, type MatrixSegmentInput } from "@shared/geolocation";
 import { trackingCopy } from "../../copy";
 import { PlanReturnSheet } from "./PlanReturnSheet";
 
@@ -24,12 +25,25 @@ const AFTER_ISO = AFTER_REPLAN_UPDATED_AT.toISOString();
 const REASON = "Cliente pidio retorno al CEDIS";
 
 const mocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
   replanMutateAsync: vi.fn(),
   patchRateMutateAsync: vi.fn(),
   registerEventMutateAsync: vi.fn(),
   toast: vi.fn(),
   pickerProps: null as Record<string, unknown> | null,
 }));
+
+vi.mock(
+  "@shared/geolocation/application/segmentDistanceLookup",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@shared/geolocation/application/segmentDistanceLookup")
+      >();
+    mocks.lookup.mockImplementation(actual.lookupSegmentDistances);
+    return { ...actual, lookupSegmentDistances: mocks.lookup };
+  },
+);
 
 vi.mock("@features/auth", () => ({
   useAuth: () => ({
@@ -424,3 +438,72 @@ describe("PlanReturnSheet — picker de Otro lugar", () => {
   });
 });
 
+describe("PlanReturnSheet: km del retorno", () => {
+  const answer = (segments: MatrixSegmentInput[]) =>
+    new Map(
+      segments.map((segment) => [
+        segmentPairKey(segment),
+        {
+          distanceKm: 91.4,
+          outcome: "map",
+          provider: "mapbox",
+          source: "mapbox_matrix",
+          confidence: "high",
+          computedAt: "2027-01-12T18:00:00.000Z",
+        },
+      ]),
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.replanMutateAsync.mockResolvedValue({ stops: [origin, saltillo] });
+    mocks.registerEventMutateAsync.mockResolvedValue({});
+  });
+
+  it("consulta al guardar y manda los km del mapa", async () => {
+    mocks.lookup.mockImplementation(async (segments) => answer(segments));
+    renderSheet(makeTrip({ changePolicy: null }));
+    expect(mocks.lookup).not.toHaveBeenCalled();
+    await saveReturn({});
+
+    await waitFor(() =>
+      expect(mocks.replanMutateAsync).toHaveBeenCalledTimes(1),
+    );
+    expect(mocks.lookup).toHaveBeenCalledTimes(1);
+    expect(mocks.replanMutateAsync.mock.calls[0]![0].at(-1)).toMatchObject({
+      distanceFromPreviousKm: 91.4,
+      distanceSource: "mapbox_matrix",
+    });
+  });
+
+  it("cerrar mientras consulta no guarda aunque llegue la respuesta", async () => {
+    let release!: () => void;
+    mocks.lookup.mockImplementation(
+      (segments) =>
+        new Promise((resolve) => {
+          release = () => resolve(answer(segments));
+        }),
+    );
+    const trip = makeTrip({ changePolicy: null });
+    const { rerender } = renderSheet(trip);
+    await saveReturn({});
+    expect(
+      screen.getByRole("button", { name: "Calculando la distancia…" }),
+    ).toBeDisabled();
+
+    rerender(
+      <PlanReturnSheet
+        trip={trip}
+        cargos={[makeCargo()]}
+        orderedStops={[origin, saltillo]}
+        canAdjustRate
+        vehicleLabel="U-12"
+        open={false}
+        onOpenChange={vi.fn()}
+        onEditInRoute={vi.fn()}
+      />,
+    );
+    await act(async () => release());
+    expect(mocks.replanMutateAsync).not.toHaveBeenCalled();
+  });
+});

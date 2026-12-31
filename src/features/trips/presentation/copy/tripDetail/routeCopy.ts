@@ -16,9 +16,10 @@ export const routeCopy = {
       "Ruta en curso. Puedes modificar, agregar o quitar paradas pendientes. Para ampliar al final, cambia el destino. Origen y paradas ya operadas no se modifican.",
     midTripComposer:
       "Paradas pendientes editables. Origen y paradas ya operadas quedan bloqueadas.",
-    distancesDriver: "Calculadas con mapa.",
+    /** Cliente y conductor: sin hablarles de facturar. */
+    distancesPortal: "Distancia planeada entre paradas.",
     distancesBilling:
-      "Calculadas con mapa. Sin distancias no se puede facturar.",
+      "Distancia planeada entre paradas. Sin ella no se puede facturar.",
     origin: "Punto de salida del viaje.",
     waypoints: "Paradas intermedias con carga o descarga.",
     destination: "Punto final del recorrido.",
@@ -69,7 +70,7 @@ export const routeCopy = {
         ? "Falta la distancia desde la parada anterior."
         : `Faltan ${count} distancias entre paradas.`,
     missingDistanceNeedsCoordsBody:
-      "Faltan coordenadas en una o más paradas. Completa el domicilio con mapa para calcular la distancia.",
+      "Hay paradas sin ubicar en el mapa. Completa su domicilio para calcular la distancia.",
     captureTitle: "Revisa la ruta",
     stopNotFoundTitle: "Parada no encontrada",
     stopNotFoundBody: "No se pudo cargar la parada seleccionada.",
@@ -146,17 +147,31 @@ export const routeCopy = {
     consequencesTitleWaypoint: "Al usar como escala",
     consequenceSaveRoute: (from: string, to: string) =>
       `Se guarda la ruta: ${from} → ${to}.`,
-    consequenceDistance: (km: string) => `Se calcula la distancia: ${km} km.`,
-    /** Sin preview coherente (p. ej. escala) — D-EP-4. */
-    consequenceDistancePendingSave:
-      "Se calculará la distancia al guardar.",
-    /** Faltan coords en un extremo — D-EP-4. */
-    consequenceDistancePending:
-      "Se calculará la distancia al tener ambos extremos con mapa.",
     consequenceCartaPorte:
       "Si faltan datos de Carta Porte, la parada queda marcada sin bloquear la reserva.",
     consequencesTitleSave: "Al guardar",
     routeUnchanged: "La ruta y la distancia no cambian.",
+  },
+  /** De dónde sale la distancia de un tramo y qué hacer si tenía km a mano. */
+  distance: {
+    calculating: "Calculando la distancia…",
+    fromMap: (km: string) => `Distancia: ${km} km, según el mapa.`,
+    estimated: (km: string) =>
+      `No pudimos consultar el mapa. Se guarda una distancia estimada: ${km} km.`,
+    segmentFromMap: (from: string, to: string, km: string) =>
+      `${from} → ${to}: ${km} km, según el mapa.`,
+    segmentEstimated: (from: string, to: string, km: string) =>
+      `${from} → ${to}: ${km} km, distancia estimada.`,
+    searchHint: "La distancia se calcula al elegir el lugar.",
+    locateOne: (place: string) =>
+      `Para calcular la distancia, ubica ${place} en el mapa.`,
+    locateBoth: "Para calcular la distancia, ubica las dos paradas en el mapa.",
+    mapUnavailable: "No pudimos consultar el mapa.",
+    manualChanged: (from: string, to: string, km: string) =>
+      `${from} → ${to} tenía ${km} km a mano y cambió una de sus paradas.`,
+    useFromMap: (km: string) => `Usar ${km} km, según el mapa`,
+    useEstimated: (km: string) => `Usar ${km} km, distancia estimada`,
+    keepManual: (km: string) => `Conservar ${km} km a mano`,
   },
   confirm: {
     removeWaypointTitle: "¿Eliminar esta escala?",
@@ -242,7 +257,8 @@ export const routeCopy = {
     lockedOperated: "Bloqueada · ya operada",
     lockedInOperation: "Bloqueada · en operación",
     totalPlanned: "Total planeado",
-    mapLink: "Mapa",
+    map: "Mapa",
+    mapLink: "Ver mapa",
     mapLegendActual: "Recorrido real",
     mapLegendPlanned: "Ruta planeada",
     actualDeparture: "Salida real",

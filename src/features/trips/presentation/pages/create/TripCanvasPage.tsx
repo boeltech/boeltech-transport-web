@@ -35,6 +35,9 @@ import { useAssignableVehicles } from "@features/vehicles/application";
 import { useDrivers } from "@features/drivers/application";
 import { useActiveClients } from "@features/clients/application";
 
+import { lookupSegmentDistances } from "@shared/geolocation";
+
+import { tripDetailCopy } from "../../copy";
 import { canvasCopy } from "../../copy/canvasCopy";
 import { CorridorPicker } from "../../components/corridor/CorridorPicker";
 import { RouteEstimateCard } from "../../components/corridor/RouteEstimateCard";
@@ -43,6 +46,11 @@ import {
   replaceStopsFromCorridor,
   type ComposerEndpointDraft,
 } from "../../components/trip-route/buildReplaceStopsPayload";
+import {
+  planSegmentDistances,
+  segmentsToQuery,
+} from "../../components/trip-route/segmentDistances";
+import { useRouteDistances } from "../../components/trip-route/useRouteDistances";
 import { ReservePedidoStep } from "./components/ReservePedidoStep";
 import { ReserveAsignarStep } from "./components/ReserveAsignarStep";
 import { ReserveConfirmLaterFields } from "./components/ReserveConfirmLaterFields";
@@ -92,6 +100,7 @@ type StaleCorridorState = {
 export function TripCanvasPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const routeDistances = useRouteDistances();
   const [showValidationSummary, setShowValidationSummary] = useState(false);
   const [confirmLaterOpen, setConfirmLaterOpen] = useState(false);
   const confirmLaterRef = useRef<HTMLDivElement>(null);
@@ -303,16 +312,35 @@ export function TripCanvasPage() {
     originPlaceIncompleteMessage || destinationPlaceIncompleteMessage,
   );
 
+  // Con los dos lugares elegidos se consulta de una vez; al reservar ya se tiene.
+  // Si cambia un lugar mientras se reserva, esa espera se descarta.
+  const { cancel: cancelDistances } = routeDistances;
+  useEffect(() => {
+    cancelDistances();
+    const stops = buildReserveStopsFromEndpointDraft(endpointDraft);
+    if (stops) {
+      void lookupSegmentDistances(
+        segmentsToQuery(planSegmentDistances([], stops)),
+      );
+    }
+  }, [endpointDraft, cancelDistances]);
+
   const handleSubmit = form.handleSubmit(async (data) => {
     if (hasIncompletePlaceEndpoint) {
       setShowValidationSummary(true);
       return;
     }
     setShowValidationSummary(false);
-    const clonedStops =
+    const chosenStops =
       selectedCorridor && selectedCorridor.stopsSnapshot.length > 0
         ? replaceStopsFromCorridor(selectedCorridor)
         : buildReserveStopsFromEndpointDraft(endpointDraft);
+    const resolved = await routeDistances.resolveDistances({
+      previous: [],
+      next: chosenStops ?? [],
+    });
+    if (!resolved) return;
+    const clonedStops = chosenStops ? resolved.stops : undefined;
     const payload = buildCreateTripInputFromWizardValues(data, {
       createIntent: "reserve",
       clonedStops,
@@ -333,6 +361,7 @@ export function TripCanvasPage() {
       const result = await createMutation.mutateAsync(payload);
       toast({
         title: copy.toast.tripReserved,
+        description: resolved.note,
         variant: "success",
       });
       if (result.warnings?.length) {
@@ -488,8 +517,17 @@ export function TripCanvasPage() {
         */}
         <footer className="sticky bottom-0 z-10 -mx-1 mt-2 border-t bg-background/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="flex justify-end">
+            <p role="status" className="sr-only">
+              {routeDistances.isCalculating
+                ? tripDetailCopy.route.distance.calculating
+                : null}
+            </p>
             <Button
               type="submit"
+              className={
+                routeDistances.isCalculating ? "disabled:opacity-100" : undefined
+              }
+              isLoading={routeDistances.isCalculating}
               disabled={createMutation.isPending || hasIncompletePlaceEndpoint}
               leftIcon={
                 createMutation.isPending ? undefined : (
@@ -497,9 +535,11 @@ export function TripCanvasPage() {
                 )
               }
             >
-              {createMutation.isPending
-                ? copy.submit.pending
-                : copy.submit.label}
+              {routeDistances.isCalculating
+                ? tripDetailCopy.route.distance.calculating
+                : createMutation.isPending
+                  ? copy.submit.pending
+                  : copy.submit.label}
             </Button>
           </div>
         </footer>
