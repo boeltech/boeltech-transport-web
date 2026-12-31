@@ -232,7 +232,6 @@ function StartTripSheetBody({
   );
   const mileageField = useSuggestedMileageField(suggestedMileage);
 
-  /** Si la API lo rechaza, el Conductor ve el motivo y a quién avisar. */
   /** Rechazo de la hora: va en su campo y conserva lo escrito. */
   const showTimeRejection = (error: Error) => {
     const rejected = readStopTimeRejection(error, orderedStops);
@@ -240,6 +239,7 @@ function StartTripSheetBody({
     return rejected != null;
   };
 
+  /** Si la API lo rechaza, el Conductor ve el motivo y a quién avisar. */
   const startErrorDescription = (error: Error) => {
     const reason =
       resolveCargoDeliveryStopApiErrorMessage(error) ??

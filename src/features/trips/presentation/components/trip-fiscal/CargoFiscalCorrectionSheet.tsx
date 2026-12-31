@@ -45,6 +45,7 @@ import { FormSectionCard } from "@shared/ui/form-section-card";
 import { formatDateTime } from "@shared/utils/dateUtils";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import { tripCargoToFormValues } from "../trip-cargos/tripCargoFormBridge";
+import { resolveStopTimeDisplay } from "../../helpers/stopTimeDisplay";
 import { resolveStopForMovement } from "../../utils/stopCargoCorrelation";
 import { resolveCargoWhereLabel } from "./resolveCargoWhereLabel";
 import { toFiscalStopDisplayOrder } from "./tripFiscalHelpers";
@@ -163,11 +164,18 @@ function stopPlaceLabel(stop: TripStop): string {
   return `${toFiscalStopDisplayOrder(stop.sequenceOrder)} · ${place}`;
 }
 
+/** Con `times`, solo la hora registrada de ese movimiento; sin él, como venga. */
 function stopActualTime(stop: TripStop, kind: "pickup" | "delivery"): string | null {
+  const time = resolveStopTimeDisplay(
+    stop,
+    kind === "pickup" ? "departure" : "arrival",
+  );
+  if (time && time.state !== "registered") return null;
   const raw =
-    kind === "pickup"
+    time?.at ??
+    (kind === "pickup"
       ? stop.actualDeparture ?? stop.actualArrival
-      : stop.actualArrival ?? stop.actualDeparture;
+      : stop.actualArrival ?? stop.actualDeparture);
   if (!raw) return null;
   try {
     const iso = raw instanceof Date ? raw.toISOString() : String(raw);

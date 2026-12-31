@@ -18,8 +18,10 @@ import { formatDateTime } from "@shared/utils/dateUtils";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { progressCopy } from "../../copy/tripDetail/progressCopy";
 import { routeCopy } from "../../copy/tripDetail/routeCopy";
-import { stopTimesCopy } from "../../copy/tripDetail/stopTimesCopy";
-import { resolveStopTimeDisplay } from "../../helpers/stopTimeDisplay";
+import {
+  resolveStopTimeDisplay,
+  stopTimeSourceLabel,
+} from "../../helpers/stopTimeDisplay";
 
 const copy = routeCopy;
 const stopBadgeCopy = progressCopy.label;
@@ -276,17 +278,9 @@ function getStopTimeRowBySource(
   const time = resolveStopTimeDisplay(stop, kind);
   if (!time || time.state === "none" || time.state === "registered") return null;
 
-  const label = {
-    calculated: stopTimesCopy.calculatedAtClose[kind],
-    trip_close: stopTimesCopy.tripClose[kind],
-    under_review: stopTimesCopy.underReview(kind),
-    unconfirmed: stopTimesCopy.unconfirmed(kind),
-    awaiting: stopTimesCopy.awaiting(kind),
-  }[time.state];
-
   return {
     kind,
-    label,
+    label: stopTimeSourceLabel(time.state, kind),
     value: time.at ? formatStopTimeForDisplay(time.at) : "",
   };
 }

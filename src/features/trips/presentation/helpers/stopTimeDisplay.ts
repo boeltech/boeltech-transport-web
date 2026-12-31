@@ -50,6 +50,20 @@ export function resolveStopTimeDisplay(
   return { state: "registered", at: time.at };
 }
 
+/** Origen de una hora que no es la registrada: «Hora del cierre», «Llegada sin confirmar»… */
+export function stopTimeSourceLabel(
+  state: Exclude<StopTimeState, "registered" | "none">,
+  kind: StopTimeKind,
+): string {
+  return {
+    calculated: copy.calculatedAtClose[kind],
+    trip_close: copy.tripClose[kind],
+    under_review: copy.underReview(kind),
+    unconfirmed: copy.unconfirmed(kind),
+    awaiting: copy.awaiting(kind),
+  }[state];
+}
+
 function isAnotherDay(at: Date, reference?: Date | null): boolean {
   return (
     reference != null &&
