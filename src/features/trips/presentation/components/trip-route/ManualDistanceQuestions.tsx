@@ -58,7 +58,7 @@ export function ManualDistanceQuestions({
     const changes = (
       <>
         {item.manual.map((manual, index) => (
-          <p key={index} className="font-medium">
+          <p key={index} className={item.canKeep ? "font-medium" : undefined}>
             {manualChangedText(manual)}
           </p>
         ))}
@@ -79,7 +79,7 @@ export function ManualDistanceQuestions({
         >
           {changes}
           {message ? (
-            <p>
+            <p className="font-medium">
               <DistanceMessage message={message} />
             </p>
           ) : null}

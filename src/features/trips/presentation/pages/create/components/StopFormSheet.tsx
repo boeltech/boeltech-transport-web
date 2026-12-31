@@ -78,6 +78,7 @@ import {
   StopAppointmentReviewCard,
   StopAppointmentSection,
 } from "./stop-form/StopAppointmentSection";
+import { ScrollHintArea } from "./stop-form/ScrollHintArea";
 import {
   appointmentFromFormValues,
   isAppointmentToInvalid,
@@ -2893,10 +2894,13 @@ export function StopFormSheet({
       {footerConsequences || footerNotice ? (
         // En celular el pie completo ocupa 45 % del alto como máximo: se desplaza esto,
         // los botones no se mueven.
-        <div className="max-h-[max(6rem,calc(45dvh-10.5rem))] space-y-3 overflow-y-auto sm:max-h-[50dvh]">
+        <ScrollHintArea
+          className="max-h-[max(6rem,calc(45dvh-10.5rem))] sm:max-h-[50dvh]"
+          contentClassName="space-y-3"
+        >
           {footerConsequences}
           {footerNotice}
-        </div>
+        </ScrollHintArea>
       ) : null}
       <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
         <p className="text-xs text-muted-foreground sm:mr-auto">

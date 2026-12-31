@@ -3579,6 +3579,8 @@ describe("TripDetailRouteTab: km de la ruta", () => {
       expect([...info.querySelectorAll("p")].map((p) => p.textContent)).toEqual(
         lines,
       );
+      expect(info.querySelector("p")).not.toHaveClass("font-medium");
+      expect(info.querySelector("p:last-child")).toHaveClass("font-medium");
       expect(screen.queryByRole("radio")).not.toBeInTheDocument();
       expect(
         screen.getByRole("alertdialog", { name: copy.section.distances }),
