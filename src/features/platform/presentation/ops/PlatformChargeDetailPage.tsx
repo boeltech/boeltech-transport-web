@@ -57,9 +57,9 @@ import {
 } from "./OpsChargeDetailPanels";
 import {
   chargeActionText,
-  chargeDocumentState,
   chargeMethodDetail,
   chargeMethodLabel,
+  chargeReviewDetail,
   chargeReviewTitle,
   formatChargeDay,
   opsChargeDetailCopy as copy,
@@ -629,10 +629,10 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
         <OpsAlert tone="danger" title={chargeReviewTitle(inReview)} data-testid="ops-charge-review">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1 basis-64 space-y-1">
-              <p className="m-0">
+              <p className="m-0 whitespace-pre-line">
                 {inReview.uuid
                   ? copy.reviewSupport
-                  : chargeDocumentState(inReview).detail}
+                  : chargeReviewDetail(inReview)}
               </p>
               {reviewNote ? <p className="m-0">{reviewNote}</p> : null}
             </div>

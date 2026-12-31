@@ -5,6 +5,8 @@ import {
 } from "@shared/saas-cfdi";
 import {
   PLATFORM_ACCOUNT_PAYMENT_METHODS,
+  type AccountPaymentPreview,
+  type AccountPaymentPreviewParams,
   type PlatformAccountPaymentMethod,
   type PlatformArAging,
   type PlatformArCloseSummary,
@@ -95,6 +97,36 @@ export interface ApiPlatformArCounts {
   paid: number;
   all: number;
   cfdi_attention?: number;
+}
+
+export interface ApiAccountPaymentPreview {
+  complements: Array<{ receiver_rfc: string; invoice_ids: string[]; amount_cents: number }>;
+  pue: Array<{ invoice_id: string; amount_cents: number; already_stamped: boolean }>;
+  needs_external_confirmation: Array<{ invoice_id: string; folio: string | null; amount_cents: number }>;
+  warnings: string[];
+  blocked: { code: string; message: string; details?: Record<string, unknown> | null } | null;
+}
+
+export function mapAccountPaymentPreview(raw: ApiAccountPaymentPreview): AccountPaymentPreview {
+  return {
+    complements: raw.complements.map((c) => ({
+      receiverRfc: c.receiver_rfc,
+      invoiceIds: c.invoice_ids,
+      amountCents: c.amount_cents,
+    })),
+    pue: raw.pue.map((p) => ({
+      invoiceId: p.invoice_id,
+      amountCents: p.amount_cents,
+      alreadyStamped: p.already_stamped,
+    })),
+    needsExternalConfirmation: raw.needs_external_confirmation.map((c) => ({
+      invoiceId: c.invoice_id,
+      folio: c.folio,
+      amountCents: c.amount_cents,
+    })),
+    warnings: raw.warnings,
+    blocked: raw.blocked ? { code: raw.blocked.code, message: raw.blocked.message } : null,
+  };
 }
 
 export function mapPlatformCollectionRow(raw: ApiPlatformCollectionRow): PlatformCollectionRow {
@@ -261,6 +293,24 @@ export const platformCollectionsApi = {
     return mapPlatformArCounts(response.data);
   },
 
+  /** POST /platform/accounts/:accountId/payments/preview: qué saldría al registrar. No guarda nada. */
+  previewAccountPayment: async (
+    accountId: string,
+    params: AccountPaymentPreviewParams,
+  ): Promise<AccountPaymentPreview> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiAccountPaymentPreview>>(
+      `/platform/accounts/${encodeURIComponent(accountId)}/payments/preview`,
+      {
+        invoice_ids: params.invoiceIds,
+        paid_at: params.paidAt,
+        method: params.method,
+        sat_payment_form: params.satPaymentForm,
+      },
+      { authScope: "platform" },
+    );
+    return mapAccountPaymentPreview(response.data);
+  },
+
   /** F3 · POST /platform/accounts/:accountId/payments (handoff-tec §C.6): un pago, varios cobros. */
   recordAccountPayment: async (
     accountId: string,
@@ -285,6 +335,9 @@ export const platformCollectionsApi = {
         reactivate_access: payload.reactivateAccess,
         idempotency_key: payload.idempotencyKey,
         ...(payload.satPaymentForm ? { sat_payment_form: payload.satPaymentForm } : {}),
+        ...(payload.noExternalCreditInvoiceIds?.length
+          ? { no_external_credit_invoice_ids: payload.noExternalCreditInvoiceIds }
+          : {}),
       },
       { authScope: "platform" },
     );

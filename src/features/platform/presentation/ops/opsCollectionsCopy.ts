@@ -471,7 +471,10 @@ export const opsCollectionsCopy = {
     wait: (iso: string) => `siguiente aviso: ${formatCollectionsNoticeAt(iso)}`,
     reservedCard: "Al cliente solo le pedimos otra tarjeta.",
     managedInStripe: "Se gestiona en Stripe.",
-    confirmingRegister: "Hay un cobro con tarjeta sin confirmar. Si también pasa, se devuelve completo.",
+    confirmingRegister: {
+      title: "Hay un cobro con tarjeta en curso",
+      body: "Espera el resultado antes de registrar.",
+    },
     requiresActionCharge: "El banco pide que el cliente confirme el pago. Reenvía el enlace de pago.",
     processingCharge: "sin respuesta de Stripe · consultando",
   },
@@ -660,6 +663,12 @@ export const opsRegisterPaymentCopy = {
   },
   notes: "Nota interna",
   notesOptional: "opcional",
+  /** Un cobro que el sistema no factura, en un depósito que también paga una factura a crédito. */
+  externalCheck: {
+    label: (folio: string | null) => `${folio ?? "Un cobro sin folio"} no tiene factura a crédito por fuera`,
+    hint: "El sistema no factura este cobro. Si le hiciste una factura a crédito en otro lado, no marques esta casilla ni registres el pago.",
+    error: (folio: string | null) => `Confirma que ${folio ?? "un cobro sin folio"} no tiene factura a crédito por fuera.`,
+  },
   consequence: {
     title: "Qué pasa al registrar",
     body: (n: number) =>
@@ -671,6 +680,18 @@ export const opsRegisterPaymentCopy = {
         : n === 1
           ? " Su factura es a crédito: se emite un complemento de pago (forma 03 · transferencia) y se envía al correo de facturación."
           : ` Sus facturas son a crédito: se emite un complemento de pago por cada una (forma 03 · transferencia) y se envía al correo de facturación.`,
+    /** Todas las facturas del depósito en un solo complemento. */
+    singleComplement: (n: number) =>
+      ` Sus facturas son a crédito: se emite un solo complemento de pago con las ${n} (forma 03 · transferencia) y se envía al correo de facturación.`,
+    /** Una factura a crédito y un cobro que el sistema no factura. */
+    splitWithoutInvoice: (d: {
+      totalCents: number;
+      complementCents: number;
+      complementFolio: string;
+      restCents: number;
+      restFolio: string;
+    }) =>
+      ` El depósito de ${formatCollectionsCents(d.totalCents)} se reparte: complemento de pago por ${formatCollectionsCents(d.complementCents)} (${d.complementFolio}) y ${formatCollectionsCents(d.restCents)} para ${d.restFolio}, que queda pagado sin factura del sistema. Tu confirmación queda en Auditoría.`,
     stillSuspended: (products: string) => ` El acceso a ${products} sigue suspendido hasta que lo reactives.`,
     reactivates: (products: string) => ` El acceso a ${products} se reactiva al registrar.`,
     otherReason: (products: string) =>

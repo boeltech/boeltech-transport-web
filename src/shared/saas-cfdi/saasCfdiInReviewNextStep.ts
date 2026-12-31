@@ -48,6 +48,9 @@ const SUPPORT_CODES = new Set([
 /** El timbrado quedó en duda o no se pudo leer: reintentar consulta antes de timbrar. */
 const RETRY_CODES = new Set(["saas_cfdi_stamp_unconfirmed", "saas_cfdi_signed_xml_unreadable"]);
 
+/** Complemento con datos de receptor distintos y otro RFC en la cuenta: se corrige y se reencola. */
+export const SAAS_CFDI_COMPLEMENT_RECEIVER_DIFFERS_CODE = "complement_receiver_data_differs";
+
 /** Reglas SAT del receptor: CFDI40143 (RFC) a CFDI40162 (uso). */
 function isReceiverValidationCode(code: string): boolean {
   const n = Number(/^cfdi(\d{5})$/.exec(code)?.[1]);
@@ -105,7 +108,9 @@ export function saasCfdiInReviewNextStep(
   if (RETRY_CODES.has(code)) return "retry";
   if (code === "receiver_rfc_changed") return "fix_receiver_rfc";
   if (code === "original_cancelled_unconfirmed") return "held_original_cancelled";
-  if (code === "receiver_incomplete") return "fix_receiver_requeue";
+  if (code === "receiver_incomplete" || code === SAAS_CFDI_COMPLEMENT_RECEIVER_DIFFERS_CODE) {
+    return "fix_receiver_requeue";
+  }
   // La nota no cabe en su factura: no la rechazó el PAC y el API no acepta reintentarla.
   if (code.startsWith("egreso_")) return "none";
   const kind = (lastErrorKind ?? "").trim().toLowerCase();

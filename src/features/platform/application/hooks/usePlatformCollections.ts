@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationOptions } from "@tanstack/react-query";
 import { SEND_ONCE } from "@shared/api/sendOnce";
 import {
+  accountPaymentPreviewQueryKey,
   platformCollectionsQueryKeys,
+  type AccountPaymentPreviewParams,
   type PlatformCollectionsListParams,
   type RecordAccountPaymentPayload,
   type RecordAccountPaymentResult,
@@ -19,6 +21,34 @@ export const usePlatformAccountOpenInvoices = (accountId: string | null, enabled
     enabled: enabled && Boolean(accountId),
     staleTime: 0,
   });
+
+/**
+ * Qué comprobantes saldrían de este depósito. Si falla no se reintenta ni se avisa: la API revisa
+ * otra vez al registrar. Al cambiar fecha, método o forma se conserva la respuesta anterior de los
+ * mismos cobros (`isPlaceholderData`), para que las casillas no desaparezcan; la de otros cobros, nunca.
+ */
+export const useAccountPaymentPreview = (
+  accountId: string | null,
+  params: AccountPaymentPreviewParams,
+  enabled: boolean,
+) => {
+  const queryKey = accountPaymentPreviewQueryKey(accountId ?? "", params);
+  const sameCharges = JSON.stringify([queryKey[2], queryKey[3]]);
+  return useQuery({
+    queryKey,
+    queryFn: () => platformCollectionsApi.previewAccountPayment(accountId!, params),
+    enabled: enabled && Boolean(accountId),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && JSON.stringify([previousQuery.queryKey[2], previousQuery.queryKey[3]]) === sameCharges
+        ? previous
+        : undefined,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+};
 
 /**
  * F3 · POST /platform/accounts/:id/payments. Al registrar se refrescan Cobranza (`["platform","ar"]`),

@@ -2,7 +2,7 @@
  * Helpers puros de la hoja Registrar pago (pedido consola-hoy-y-cobranza F3 · RP1–RP3).
  * Fuera del componente para que el archivo de la hoja solo exporte componentes (fast refresh).
  */
-import type { PlatformCollectionRow } from "../../domain/collections";
+import type { AccountPaymentPreview, PlatformCollectionRow } from "../../domain/collections";
 
 const TZ = "America/Mexico_City";
 
@@ -47,6 +47,72 @@ export function defaultPaymentSelection(
   if (pick.length === 0 && tenantId) pick = rows.filter((r) => r.tenantId === tenantId);
   if (pick.length === 0) pick = [...rows];
   return new Set(pick.map((r) => r.id));
+}
+
+/** Factura a crédito ya timbrada, aunque su estado visible sea otro (nota de crédito, en cancelación). */
+export function hasCreditInvoice(row: Pick<PlatformCollectionRow, "cfdi">): boolean {
+  const cfdi = row.cfdi;
+  if (!cfdi) return false;
+  return (
+    cfdi.statusView === "credit_open" ||
+    cfdi.statusView === "invoiced_credit" ||
+    (cfdi.uuid != null && cfdi.paymentMethodSat === "PPD")
+  );
+}
+
+export type DepositOutcome =
+  /** Todas las facturas en un solo complemento. */
+  | { kind: "single" }
+  /** Todas a crédito y un complemento por cada una. */
+  | { kind: "each" }
+  /** Una factura a crédito y un cobro que el sistema no factura. */
+  | {
+      kind: "split";
+      complementCents: number;
+      complementFolio: string;
+      restCents: number;
+      restFolio: string;
+    };
+
+/**
+ * Qué comprobantes salen de un depósito de dos o más cobros. null = no hay un texto aprobado que lo
+ * describa, o la respuesta no corresponde a lo elegido: la hoja no promete complementos.
+ */
+export function describeDeposit(
+  rows: readonly Pick<PlatformCollectionRow, "id" | "folio" | "amountDueCents" | "totalCents">[],
+  preview: AccountPaymentPreview | null | undefined,
+): DepositOutcome | null {
+  if (!preview || preview.blocked || rows.length < 2) return null;
+  const { complements, pue, needsExternalConfirmation: external } = preview;
+  const covered = [
+    ...complements.flatMap((c) => c.invoiceIds),
+    ...pue.map((p) => p.invoiceId),
+    ...external.map((c) => c.invoiceId),
+  ];
+  const parts = [...complements, ...pue, ...external];
+  const matches =
+    covered.length === rows.length &&
+    rows.every((r) => covered.includes(r.id)) &&
+    parts.reduce((sum, p) => sum + p.amountCents, 0) === rows.reduce((sum, r) => sum + invoiceDueCents(r), 0);
+  if (!matches || pue.length > 0) return null;
+
+  if (external.length === 0) {
+    if (complements.length === 1) return { kind: "single" };
+    return complements.length === rows.length ? { kind: "each" } : null;
+  }
+  if (external.length === 1 && complements.length === 1 && rows.length === 2) {
+    const complementFolio = rows.find((r) => r.id === complements[0]!.invoiceIds[0])?.folio;
+    const restFolio = external[0]!.folio;
+    if (!complementFolio || !restFolio) return null;
+    return {
+      kind: "split",
+      complementCents: complements[0]!.amountCents,
+      complementFolio,
+      restCents: external[0]!.amountCents,
+      restFolio,
+    };
+  }
+  return null;
 }
 
 /** «Tlamx», «Tlamx y Producto B», «A, B y C». */
