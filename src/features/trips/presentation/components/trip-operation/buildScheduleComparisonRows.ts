@@ -45,6 +45,8 @@ export interface ScheduleComparisonRow {
   readonly event: string;
   readonly scheduled: string;
   readonly actual: string;
+  /** De dónde salió, si no es la hora registrada: «Hora del cierre». */
+  readonly actualSource: string | null;
   readonly difference: string;
   readonly mileageKm: string;
 }
@@ -83,13 +85,18 @@ export function formatTripDuration(
 
 /**
  * Salida del origen o llegada al destino. `at` solo trae la hora registrada:
- * con otra, `label` dice de dónde salió y no se compara con el plan.
+ * con otra, `source` dice de dónde salió y no se compara con el plan.
  * Sin `times`, la del viaje.
  */
 function resolveActualTime(
   trip: Trip,
   kind: StopTimeKind,
-): { at: Date | null; label: string; fromStop: boolean } {
+): {
+  at: Date | null;
+  label: string;
+  source: string | null;
+  fromStop: boolean;
+} {
   const stops = getOrderedStops(trip.stops ?? []);
   const stop = kind === "departure" ? stops[0] : stops.at(-1);
   const time = stop ? resolveStopTimeDisplay(stop, kind) : null;
@@ -97,9 +104,8 @@ function resolveActualTime(
     const source = stopTimeSourceLabel(time.state, kind);
     return {
       at: null,
-      label: time.at
-        ? `${source} ${formatScheduleDateTime(time.at.toISOString())}`
-        : source,
+      label: time.at ? formatScheduleDateTime(time.at.toISOString()) : source,
+      source: time.at ? source : null,
       fromStop: true,
     };
   }
@@ -109,6 +115,7 @@ function resolveActualTime(
   return {
     at,
     label: formatScheduleDateTime(at?.toISOString()),
+    source: null,
     fromStop: time != null,
   };
 }
@@ -124,6 +131,7 @@ export function buildScheduleComparisonRows(trip: Trip): ScheduleComparisonRow[]
         ? formatScheduleDateTime(trip.scheduledDeparture.toISOString())
         : empty,
       actual: departure.label,
+      actualSource: departure.source,
       difference: formatScheduleDifference(
         trip.scheduledDeparture,
         departure.at,
@@ -137,6 +145,7 @@ export function buildScheduleComparisonRows(trip: Trip): ScheduleComparisonRow[]
         ? formatScheduleDateTime(trip.scheduledArrival.toISOString())
         : empty,
       actual: arrival.label,
+      actualSource: arrival.source,
       difference: formatScheduleDifference(trip.scheduledArrival, arrival.at),
       mileageKm: formatOdometerKm(trip.mileage.end),
     },

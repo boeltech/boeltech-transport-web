@@ -101,7 +101,9 @@ describe("con el origen de la hora", () => {
   ])("llegada %s: no pasa por real", (_name, time, expected) => {
     const trip = closedTrip(time);
     const arrival = buildScheduleComparisonRows(trip)[1];
-    expect(arrival.actual).toMatch(expected);
+    expect(
+      [arrival.actualSource, arrival.actual].filter(Boolean).join(" "),
+    ).toMatch(expected);
     expect(arrival.difference).toBe("—");
     expect(buildScheduleFooterText(trip) ?? "").not.toMatch(/Duración/);
   });

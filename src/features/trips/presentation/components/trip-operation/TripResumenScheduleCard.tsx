@@ -34,7 +34,15 @@ const COLUMNS: EntityListColumnDef<ScheduleComparisonRow>[] = [
     id: "actual",
     header: copy.scheduleTable.actual,
     kind: "text",
-    accessor: (row) => row.actual,
+    // En dos renglones: con uno, la columna crece y la hora se corta.
+    accessor: (row) =>
+      row.actualSource ? (
+        <span className="flex flex-col">
+          <span>{row.actualSource}</span> <span>{row.actual}</span>
+        </span>
+      ) : (
+        row.actual
+      ),
   },
   {
     id: "difference",
