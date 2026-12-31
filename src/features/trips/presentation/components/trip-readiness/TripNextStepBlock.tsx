@@ -54,7 +54,10 @@ export type TripNextStepBlockProps = {
   onPlanReturn?: () => void;
   /** Description ya resuelta (F8/F9: blockers / create / borrador). */
   description?: string;
-  /** Cita de la parada que toca; sin cita no se manda. */
+  /**
+   * Cita de la parada que toca. Solo se ve cuando la acción principal opera esa parada:
+   * junto a «Facturar» o «Planear retorno» no se sabría de cuál es.
+   */
   appointmentSlot?: ReactNode;
   /**
    * Título contextual largo bajo «Qué sigue» (p. ej. «Registrar salida — Parada 2 · Escala»).
@@ -521,10 +524,10 @@ export function TripNextStepBlock({
           <p className="mt-0.5 text-sm font-semibold text-foreground">
             {contextualHeading}
           </p>
+          {primary.id === "open_operate" ? appointmentSlot : null}
           <p className="mt-0.5 text-[13px] text-muted-foreground">
             {bodyDescription}
           </p>
-          {appointmentSlot}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {secondaries.map((action) => {

@@ -201,7 +201,7 @@ export function TripRouteMasterRow({
           ) : (
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
           )}
-          {row.stop ? <StopAppointmentLine stop={row.stop} /> : null}
+          {row.stop ? <StopAppointmentLine stop={row.stop} emphasizeLabel /> : null}
         </div>
       </div>
       </button>

@@ -2741,7 +2741,13 @@ export function StopFormSheet({
                 contactPhone: displayStop.contactPhone,
                 estimatedArrival: displayStop.estimatedArrival,
                 appointment: showAppointment
-                  ? appointmentFromFormValues(displayStop)
+                  ? appointmentFromFormValues({
+                      appointmentFrom: displayStop.appointmentFrom,
+                      // Una «A» que no es válida no se repite como si lo fuera.
+                      appointmentTo: isAppointmentToInvalid(displayStop)
+                        ? null
+                        : displayStop.appointmentTo,
+                    })
                   : null,
               }),
               content: (

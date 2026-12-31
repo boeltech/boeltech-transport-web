@@ -87,11 +87,15 @@ describe("Inicio · citas vencidas sin llegada", () => {
       ctaLabel: "Ver viajes",
       href: "/trips",
       breakdown: "La más antigua venció el 1 ene, 15:30",
+      labelDetail: "citas vencidas sin llegada",
     });
   });
 
   it("con una sola abre ese viaje", () => {
     mocks.opsDay = withOverdue(1);
-    expect(row()).toMatchObject({ href: "/trips/trip-9" });
+    expect(row()).toMatchObject({
+      href: "/trips/trip-9",
+      labelDetail: "cita vencida sin llegada",
+    });
   });
 });

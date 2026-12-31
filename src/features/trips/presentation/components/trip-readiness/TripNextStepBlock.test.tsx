@@ -4,6 +4,10 @@ import userEvent from "@testing-library/user-event";
 
 import { TripStatus } from "@features/trips/domain";
 import { tripDetailCopy } from "../../copy";
+import type {
+  TripNextStepActionId,
+  TripNextStepPhase,
+} from "../../helpers/resolveTripNextStepActions";
 import type { TripReadinessItem } from "../../hooks/useTripReadiness";
 import { TripNextStepBlock } from "./TripNextStepBlock";
 
@@ -20,6 +24,38 @@ const DRAFT_ITEMS: TripReadinessItem[] = [
   { id: "route", done: false, group: "operate", tab: "route" },
   { id: "cargo", done: false, group: "operate", tab: "route" },
 ];
+
+describe("TripNextStepBlock · cita de la parada", () => {
+  const renderWith = (id: TripNextStepActionId, phase: TripNextStepPhase) =>
+    render(
+      <TripNextStepBlock
+        plan={{ phase, primary: { id }, secondaries: [] }}
+        appointmentSlot={<p>Cita: 09:56</p>}
+        description="Descripción"
+        onNavigateTab={vi.fn()}
+      />,
+    );
+
+  it.each(["scheduled", "in_progress"] as const)(
+    "%s: al operar la parada va antes de la descripción",
+    (phase) => {
+      renderWith("open_operate", phase);
+      expect(
+        screen
+          .getByText("Cita: 09:56")
+          .compareDocumentPosition(screen.getByText("Descripción")),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    },
+  );
+
+  it.each(["invoice", "plan_return", "declare_false_trip", "cancel_trip"] as const)(
+    "con «%s» no aparece",
+    (id) => {
+      renderWith(id, "in_progress");
+      expect(screen.queryByText("Cita: 09:56")).not.toBeInTheDocument();
+    },
+  );
+});
 
 describe("TripNextStepBlock", () => {
   it("renders one primary and up to two secondaries for draft incomplete", async () => {

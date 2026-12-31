@@ -18,6 +18,10 @@ describe("puntualidad en Paradas", () => {
   it.each([
     [punctuality("on_time"), "Cita a tiempo"],
     [punctuality("late", 25), "Llegó 25 min tarde"],
+    [punctuality("late", 59), "Llegó 59 min tarde"],
+    [punctuality("late", 60), "Llegó 1 h tarde"],
+    [punctuality("late", 101), "Llegó 1 h 41 min tarde"],
+    [punctuality("late", 120), "Llegó 2 h tarde"],
     [punctuality("overdue"), "Venció la cita sin llegada registrada"],
     [punctuality("under_review"), "Puntualidad por revisar"],
     [punctuality("no_arrival"), "Sin llegada registrada"],
@@ -91,6 +95,20 @@ describe("«Qué sigue»", () => {
       />,
     );
     expect(screen.getByText("Cita: 15:00 a 16:00 · Vence 16:00")).toBeInTheDocument();
+  });
+
+  it("con hora única no repite cuándo vence", () => {
+    render(
+      <NextStopAppointment
+        stop={{
+          appointmentFrom: mx("16:00"),
+          appointmentTo: null,
+          punctuality: punctuality("upcoming"),
+        }}
+        now={mx("10:00")}
+      />,
+    );
+    expect(screen.getByText("Cita: 16:00")).toBeInTheDocument();
   });
 
   it("al llegar dice solo la puntualidad", () => {

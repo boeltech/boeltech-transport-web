@@ -113,6 +113,8 @@ export function DashboardAttentionZone({
               href={row.href}
               state={navState}
               urgency={row.urgency}
+              // En celular el dato va completo: cortado escondía la hora.
+              className="max-sm:[&_.truncate]:whitespace-normal max-sm:[&_.truncate]:break-words"
             />
           ))}
         </PendingQueueCard>

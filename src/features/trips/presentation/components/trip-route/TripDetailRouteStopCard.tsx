@@ -134,7 +134,7 @@ export function TripDetailRouteStopCard({
           )
         ) : null}
 
-        <StopAppointmentLine stop={stop} />
+        <StopAppointmentLine stop={stop} emphasizeLabel />
 
         {stop.contactName ? (
           <p className="text-xs text-muted-foreground">

@@ -47,10 +47,12 @@ export function AppointmentConfirmDialog({
   const [showError, setShowError] = useState(false);
   const visibleArea = useVisibleSheetArea();
   const invalid = !isFiscalCorrectionReasonValid(reason);
+  const error = showError && invalid ? dialogCopy.reasonTooShort : null;
+  const compact = Boolean(visibleArea);
 
   useEffect(() => {
-    if (visibleArea) revealFocusedField(bodyRef.current);
-  }, [visibleArea]);
+    if (visibleArea || error) revealFocusedField(bodyRef.current);
+  }, [visibleArea, error]);
 
   const handleConfirm = () => {
     if (invalid) {
@@ -71,7 +73,8 @@ export function AppointmentConfirmDialog({
       <AlertDialogContent
         className={cn(
           "flex max-h-[90vh] flex-col overflow-hidden",
-          visibleArea && "translate-y-0",
+          // Con poco alto se aprieta para que Motivo y su error quepan completos.
+          compact && "translate-y-0 gap-2 p-4",
         )}
         // Con el teclado abierto, los botones quedan arriba de él.
         style={
@@ -92,10 +95,16 @@ export function AppointmentConfirmDialog({
         </AlertDialogHeader>
         <div
           ref={bodyRef}
-          className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1"
+          className={cn(
+            "-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1",
+            compact ? "space-y-2" : "space-y-4",
+          )}
         >
           <section
-            className="space-y-1 rounded-md bg-muted px-3 py-2.5"
+            className={cn(
+              "rounded-md bg-muted px-3",
+              compact ? "py-1.5" : "space-y-1 py-2.5",
+            )}
             aria-label={dialogCopy.changesHeading}
           >
             <h3 className="text-sm font-medium text-foreground">
@@ -111,7 +120,7 @@ export function AppointmentConfirmDialog({
               id={reasonId}
               value={reason}
               onChange={setReason}
-              error={showError && invalid ? dialogCopy.reasonTooShort : null}
+              error={error}
               label={dialogCopy.reasonLabel}
               placeholder={dialogCopy.reasonPlaceholder}
             />

@@ -232,6 +232,7 @@ export function StopAppointmentReviewCard({
           type="button"
           variant="outline"
           size="sm"
+          className="h-11 sm:h-8"
           onClick={() => {
             setValue("appointmentFrom", "", { shouldDirty: true });
             setValue("appointmentTo", "", { shouldDirty: true });
@@ -239,7 +240,13 @@ export function StopAppointmentReviewCard({
         >
           {copy.addressChanged.remove}
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onKeep}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-11 sm:h-8"
+          onClick={onKeep}
+        >
           {copy.addressChanged.keep}
         </Button>
       </div>

@@ -220,7 +220,10 @@ export function useDashboardAttention(options: { showFinance: boolean }) {
               overdue.count === 1 && overdue.oldestTripId
                 ? `/trips/${overdue.oldestTripId}`
                 : "/trips",
-            labelDetail: "citas vencidas sin llegada",
+            labelDetail:
+              overdue.count === 1
+                ? "cita vencida sin llegada"
+                : "citas vencidas sin llegada",
           });
           break;
         }

@@ -23,9 +23,12 @@ type StopWithAppointment = Pick<
 export function StopAppointmentLine({
   stop,
   className,
+  emphasizeLabel = false,
 }: {
   stop: StopWithAppointment;
   className?: string;
+  /** En Ruta pesa igual que «Llegada estimada», su vecina. */
+  emphasizeLabel?: boolean;
 }) {
   const appointment = getStopAppointment(stop);
   if (!appointment) return null;
@@ -35,7 +38,12 @@ export function StopAppointmentLine({
       data-testid="stop-appointment-line"
     >
       <Calendar className={ICON_CLASS} aria-hidden />
-      <span>{copy.window(formatAppointment(appointment))}</span>
+      <span>
+        <span className={cn(emphasizeLabel && "font-medium text-foreground")}>
+          {copy.label}
+        </span>{" "}
+        {formatAppointment(appointment)}
+      </span>
     </p>
   );
 }
@@ -113,7 +121,7 @@ export function NextStopAppointment({
       <p className={cn(ROW_CLASS, "text-[13px] tabular-nums text-muted-foreground")}>
         <Calendar className={ICON_CLASS} aria-hidden />
         <span>
-          {overdue || !punctuality.dueAt
+          {overdue || !punctuality.dueAt || !appointment.to
             ? copy.window(hours)
             : copy.dueWindow(
                 hours,
@@ -122,7 +130,10 @@ export function NextStopAppointment({
         </span>
       </p>
       {overdue ? (
-        <StopPunctualityLine punctuality={punctuality} className="text-[13px]" />
+        <StopPunctualityLine
+          punctuality={punctuality}
+          className="text-[13px] font-medium"
+        />
       ) : null}
     </div>
   );

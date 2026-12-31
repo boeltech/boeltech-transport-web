@@ -436,7 +436,7 @@ function TripRouteTimelineStop({
               ) : null}
             </p>
           ) : null}
-          {stop ? <StopAppointmentLine stop={stop} /> : null}
+          {stop ? <StopAppointmentLine stop={stop} emphasizeLabel /> : null}
 
           {locked ? (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

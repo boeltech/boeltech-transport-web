@@ -31,6 +31,21 @@ function DestinationProbe() {
 }
 
 describe("DashboardAttentionZone", () => {
+  it("en celular no corta el título ni el desglose", () => {
+    render(
+      <MemoryRouter>
+        <DashboardAttentionZone
+          role="manager"
+          rows={[{ ...approvalRow, breakdown: "La más antigua venció el 30 dic, 15:30" }]}
+          isLoading={false}
+        />
+      </MemoryRouter>,
+    );
+    const row = screen.getByRole("link", { name: /15:30/ });
+    expect(row).toHaveClass("max-sm:[&_.truncate]:whitespace-normal");
+    expect(row.querySelectorAll(".truncate")).toHaveLength(2);
+  });
+
   it("pasa state.from y fromLabel al salir a bandeja (H-U01-N01)", async () => {
     const user = userEvent.setup();
 

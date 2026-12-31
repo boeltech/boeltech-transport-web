@@ -212,6 +212,8 @@ describe("StopFormSheet · cita del cliente", () => {
       initialData: { ...WITH_APPOINTMENT, appointmentTo: "2027-01-12T13:00" },
     });
     expect(screen.queryByTestId("stop-appointment")).not.toBeInTheDocument();
+    // El renglón cerrado no repite la «A» inválida.
+    expect(screen.getByText(/Cita: 12 ene, 14:00$/)).toBeInTheDocument();
     await save(user);
     expect(await screen.findByText(copy.toBeforeFrom)).toBeInTheDocument();
     await waitFor(() =>
