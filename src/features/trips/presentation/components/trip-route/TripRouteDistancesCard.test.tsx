@@ -33,7 +33,7 @@ describe("TripRouteDistancesCard", () => {
     expect(screen.getByText("→ Saltillo")).toBeInTheDocument();
     expect(screen.getByText(copy.label.totalPlanned)).toBeInTheDocument();
     expect(screen.getByText(copy.hint.distancesBilling)).toBeInTheDocument();
-    expect(screen.getByText("352 km")).toBeInTheDocument();
+    expect(screen.getByText("352.0 km")).toBeInTheDocument();
   });
 
   it("stacks long names without truncating the combined from→to string", () => {
@@ -79,14 +79,16 @@ describe("TripRouteDistancesCard", () => {
     expect(screen.getByText("→ Saltillo")).toBeInTheDocument();
     expect(
       screen.getByLabelText(
-        `${copy.format.segmentArrow("Monterrey", "Saltillo")}, ${copy.format.distanceKm("86")}`,
+        `${copy.format.segmentArrow("Monterrey", "Saltillo")}, ${copy.format.distanceKm("86.0")}`,
       ),
     ).toBeInTheDocument();
   });
 
-  it("al Conductor no le dice que sin distancias no se factura (QC-5)", () => {
-    render(<TripRouteDistancesCard segments={[]} totalKm={null} isDriverPortal />);
-    expect(screen.getByText("Calculadas con mapa.")).toBeInTheDocument();
-    expect(screen.queryByText(/facturar/)).toBeNull();
+  it("a cliente y conductor no les habla de facturar ni de cómo se calculó", () => {
+    render(<TripRouteDistancesCard segments={[]} totalKm={null} isPortalView />);
+    expect(
+      screen.getByText("Distancia planeada entre paradas."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/facturar|mapa/)).toBeNull();
   });
 });

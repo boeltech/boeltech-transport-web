@@ -47,7 +47,7 @@ export function TripRouteMapPanel({
       {mapboxToken && hasMapData ? (
         <Suspense
           fallback={
-            <Skeleton className={className} aria-label={copy.label.mapLink} />
+            <Skeleton className={className} aria-label={copy.label.map} />
           }
         >
           <TripTrackingMapView

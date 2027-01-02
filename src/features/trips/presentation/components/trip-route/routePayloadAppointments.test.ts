@@ -220,12 +220,13 @@ describe("al replanear basta el id", () => {
     ],
     [
       "quitar una de dos escalas iguales",
-      () => buildReplanAfterRemoveWaypoint(stops, "escala-1"),
+      () => replan(buildReplanAfterRemoveWaypoint(stops, "escala-1")),
       ["origen", "escala-2", "destino"],
     ],
     [
       "reordenar dos escalas iguales",
-      () => buildReplanAfterReorderWaypoint(stops, "escala-1", "down")!,
+      () =>
+        replan(buildReplanAfterReorderWaypoint(stops, "escala-1", "down")!),
       ["origen", "escala-2", "escala-1", "destino"],
     ],
   ])("%s", (_, build, ids) => {

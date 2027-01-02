@@ -86,6 +86,14 @@ export function sumRouteSegmentDistanceKm(stops: readonly TripStop[]): number | 
   );
 }
 
+/** Km de la ruta, siempre con un decimal. */
+export function formatRouteKm(km: number): string {
+  return km.toLocaleString("es-MX", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
+
 /** Etiqueta corta para tramos Distancias — misma regla Lugar (F9h). */
 export function routeStopShortLabel(stop: TripStop): string {
   return formatRouteStopPlaceLabel(

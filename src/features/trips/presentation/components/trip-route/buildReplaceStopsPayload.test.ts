@@ -10,7 +10,6 @@ import {
   buildReplaceStopsPayload,
   canPersistComposerStops,
   stopFormDataToComposerEndpointPick,
-  fillMissingCreateStopDistances,
   isComposerPickPutReady,
   isDuplicateComposerEndpointAddress,
   mapTripStopToStopFormData,
@@ -191,25 +190,7 @@ describe("upsertComposerStop", () => {
     expect(both[1]?.sequenceOrder).toBe(2);
   });
 
-  it("fills destination distance from consecutive coordinates", () => {
-    const destItem: AddressSearchListItem = {
-      ...pickerItem,
-      id: "22222222-2222-4222-8222-222222222222",
-      locationName: "CEDIS Sur",
-      latitude: 25.67,
-      longitude: -100.32,
-    };
-    const both = upsertComposerStop({
-      existingStops: [tripStop()],
-      category: "destination",
-      item: destItem,
-    });
-    expect(both[1]?.distanceFromPreviousKm).toBeGreaterThan(0);
-    expect(both[1]?.distanceSource).toBe("haversine_fallback");
-    expect(both[0]?.distanceFromPreviousKm).toBeUndefined();
-  });
-
-  it("inserts waypoint before destination and recalculates both segments", () => {
+  it("inserts waypoint before destination", () => {
     const origin = tripStop({
       ...santaFe,
       locationName: "Santa Fe CDMX",
@@ -238,11 +219,6 @@ describe("upsertComposerStop", () => {
     expect(next[1]?.locationName).toBe("El Marques");
     expect(next[1]?.stopType).toEqual([StopType.WAYPOINT, StopType.PICKUP]);
     expect(next[2]?.stopType).toContain(StopType.DESTINATION);
-    expect(next[1]?.distanceFromPreviousKm).toBe(originToWaypointKm);
-    expect(next[2]?.distanceFromPreviousKm).toBe(waypointToDestKm);
-    expect(next[2]?.distanceFromPreviousKm).not.toBe(originToDestKm);
-    expect(originToDestKm).toBeGreaterThan(waypointToDestKm);
-    expect(originToDestKm).toBeGreaterThan(originToWaypointKm);
   });
 
   it("inserts a second waypoint before destination", () => {
@@ -282,9 +258,6 @@ describe("upsertComposerStop", () => {
       "Zayulita",
     ]);
     expect(next[3]?.stopType).toContain(StopType.DESTINATION);
-    expect(next[2]?.distanceFromPreviousKm).toBeGreaterThan(0);
-    expect(next[3]?.distanceFromPreviousKm).toBeGreaterThan(0);
-    expect(next[3]?.distanceFromPreviousKm).not.toBe(waypointToDestKm);
   });
 
   it("inserts waypoint before the last stop when destination type is missing", () => {
@@ -313,8 +286,6 @@ describe("upsertComposerStop", () => {
       "El Marques",
       "Zayulita",
     ]);
-    expect(next[1]?.distanceFromPreviousKm).toBe(originToWaypointKm);
-    expect(next[2]?.distanceFromPreviousKm).toBe(waypointToDestKm);
   });
 });
 
@@ -378,43 +349,6 @@ describe("replaceStopsFromCorridor", () => {
     };
     const stops = replaceStopsFromCorridor(corridor);
     expect(stops[0]?.sourceAddressId).toBeUndefined();
-  });
-
-  it("fills haversine segment km when snapshot has coordinates", () => {
-    const corridor: ClientCorridor = {
-      corridorKey: "cdmx-mty",
-      originCity: "CDMX",
-      originState: "CMX",
-      destinationCity: "MTY",
-      destinationState: "NLE",
-      stopCount: 2,
-      tripCount: 4,
-      lastUsedAt: "2026-08-10T18:00:00.000Z",
-      sampleTripId: "trip-sample",
-      stopsSnapshot: [
-        {
-          sequenceOrder: 1,
-          stopType: [StopType.ORIGIN],
-          city: "CDMX",
-          locationName: "Santa Fe",
-          latitude: santaFe.latitude,
-          longitude: santaFe.longitude,
-        },
-        {
-          sequenceOrder: 2,
-          stopType: [StopType.DESTINATION],
-          city: "Zayulita",
-          locationName: "Zayulita",
-          latitude: zayulita.latitude,
-          longitude: zayulita.longitude,
-        },
-      ],
-    };
-
-    const stops = replaceStopsFromCorridor(corridor);
-    expect(stops[0]?.distanceFromPreviousKm).toBeUndefined();
-    expect(stops[1]?.distanceFromPreviousKm).toBe(originToDestKm);
-    expect(stops[1]?.distanceSource).toBe("haversine_fallback");
   });
 
   it("safely resolves city with fallback to corridor cities when stop snapshot city is empty", () => {
@@ -696,56 +630,6 @@ describe("mergeSubmittedStopWithEndpointDraft", () => {
   });
 });
 
-describe("fillMissingCreateStopDistances", () => {
-  it("does not overwrite a manual segment distance", () => {
-    const filled = fillMissingCreateStopDistances([
-      {
-        sequenceOrder: 1,
-        stopType: [StopType.ORIGIN],
-        address: "A",
-        city: "GDL",
-        latitude: 20.67,
-        longitude: -103.35,
-      },
-      {
-        sequenceOrder: 2,
-        stopType: [StopType.DESTINATION],
-        address: "B",
-        city: "MTY",
-        latitude: 25.67,
-        longitude: -100.32,
-        distanceFromPreviousKm: 99,
-        distanceSource: "manual",
-      },
-    ]);
-    expect(filled[1]?.distanceFromPreviousKm).toBe(99);
-    expect(filled[1]?.distanceSource).toBe("manual");
-  });
-
-  it("recomputes a stale haversine segment when the previous stop changes", () => {
-    const filled = fillMissingCreateStopDistances([
-      {
-        sequenceOrder: 1,
-        stopType: [StopType.WAYPOINT],
-        address: "QRO",
-        city: "QRO",
-        ...elMarques,
-      },
-      {
-        sequenceOrder: 2,
-        stopType: [StopType.DESTINATION],
-        address: "NAY",
-        city: "NAY",
-        ...zayulita,
-        distanceFromPreviousKm: originToDestKm,
-        distanceSource: "haversine_fallback",
-      },
-    ]);
-    expect(filled[1]?.distanceFromPreviousKm).toBe(waypointToDestKm);
-    expect(filled[1]?.distanceFromPreviousKm).not.toBe(originToDestKm);
-  });
-});
-
 describe("removeWaypointFromReplaceStopsPayload", () => {
   it("removes a middle waypoint and resequences origin + destination", () => {
     const origin = tripStop({ ...santaFe, locationName: "Santa Fe CDMX" });
@@ -778,7 +662,6 @@ describe("removeWaypointFromReplaceStopsPayload", () => {
       "Zayulita",
     ]);
     expect(next.map((stop) => stop.sequenceOrder)).toEqual([1, 2]);
-    expect(next[1]?.distanceFromPreviousKm).toBe(originToDestKm);
   });
 
   it("throws when the stop id is missing", () => {
@@ -807,7 +690,7 @@ describe("removeWaypointFromReplaceStopsPayload", () => {
 });
 
 describe("buildReplaceStopsPayload", () => {
-  it("reorders a waypoint persisted after destination and recalculates segments", () => {
+  it("reorders a waypoint persisted after destination", () => {
     const origin = tripStop({ ...santaFe, locationName: "Santa Fe CDMX" });
     const dest = tripStop({
       id: "stop-2",
@@ -840,8 +723,6 @@ describe("buildReplaceStopsPayload", () => {
       "El Marques",
       "Zayulita",
     ]);
-    expect(next[1]?.distanceFromPreviousKm).toBe(originToWaypointKm);
-    expect(next[2]?.distanceFromPreviousKm).toBe(waypointToDestKm);
   });
 
   it("preserveEditedSnapshotAddressId keeps snapshot addressId on edited stop (replan)", () => {
@@ -913,8 +794,6 @@ describe("buildReplaceStopsPayload", () => {
       "El Marques",
       "Zayulita",
     ]);
-    expect(next[1]?.distanceFromPreviousKm).toBe(originToWaypointKm);
-    expect(next[2]?.distanceFromPreviousKm).toBe(waypointToDestKm);
   });
 });
 

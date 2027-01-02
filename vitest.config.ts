@@ -19,6 +19,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    // Ninguna prueba consulta el mapa: las distancias salen del proveedor local.
+    env: { VITE_GEO_PROVIDER: "stub" },
     // Tope global: todos los proyectos comparten un solo pool y este límite
     // (mismo `sequence.groupOrder`). `--maxWorkers` por CLI NO se propaga a
     // los proyectos; para serializar usa VITEST_SERIAL=1 o `npm run test:serial`.

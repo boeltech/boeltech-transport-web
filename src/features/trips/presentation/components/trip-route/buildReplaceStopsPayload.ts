@@ -9,7 +9,6 @@ import {
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
 import { hasTripStopHardAmbiguity } from "@shared/ui/location";
 import { utcIsoToLocalInput } from "@shared/utils/dateUtils";
-import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
 import { mapStopToReplaceStopInput } from "../trip-detail-patch/mapStopToCreateStopInput";
 import {
@@ -43,30 +42,6 @@ function createStopCategory(stop: CreateStopInput): RouteStopCategory {
   return "waypoint";
 }
 
-function omitSegmentDistance(stop: CreateStopInput): CreateStopInput {
-  const next = { ...stop };
-  delete next.distanceFromPreviousKm;
-  delete next.distanceSource;
-  delete next.distanceProvider;
-  delete next.distanceConfidence;
-  delete next.distanceComputedAt;
-  return next;
-}
-
-function withHaversineDistance(
-  stop: CreateStopInput,
-  km: number,
-): CreateStopInput {
-  return {
-    ...stop,
-    distanceFromPreviousKm: km,
-    distanceSource: "haversine_fallback",
-    distanceProvider: "mapbox",
-    distanceConfidence: "low",
-    distanceComputedAt: new Date().toISOString(),
-  };
-}
-
 /**
  * Inserta una escala antes del destino (origen → escalas → destino).
  * Si no hay destino tipado, la coloca antes de la última parada.
@@ -88,45 +63,6 @@ export function insertWaypointStop(
   return [...stops, waypoint];
 }
 
-/**
- * Sincroniza `distanceFromPreviousKm` con el vecino anterior en el orden actual.
- * Recalcula tramos no manuales (Haversine×1,30). Conserva `distanceSource: "manual"`.
- */
-export function syncCreateStopSegmentDistances(
-  stops: CreateStopInput[],
-): CreateStopInput[] {
-  if (stops.length === 0) return stops;
-
-  return stops.map((stop, index) => {
-    if (index === 0) return omitSegmentDistance(stop);
-
-    if (stop.distanceSource === "manual" && stop.distanceFromPreviousKm) {
-      return stop;
-    }
-
-    const previous = stops[index - 1];
-    const estimated = estimateRoadDistanceKm(
-      previous?.latitude,
-      previous?.longitude,
-      stop.latitude,
-      stop.longitude,
-    );
-
-    if (estimated != null && estimated > 0) {
-      return withHaversineDistance(stop, estimated);
-    }
-
-    return omitSegmentDistance(stop);
-  });
-}
-
-/** @deprecated Usar `syncCreateStopSegmentDistances`. */
-export function fillMissingCreateStopDistances(
-  stops: CreateStopInput[],
-): CreateStopInput[] {
-  return syncCreateStopSegmentDistances(stops);
-}
-
 export function orderStopsForRouteLine(
   stops: CreateStopInput[],
 ): CreateStopInput[] {
@@ -140,12 +76,11 @@ export function orderStopsForRouteLine(
   return [...origin, ...waypoints, ...destination];
 }
 
+/** Orden y secuencia. Los km de cada tramo se resuelven aparte (`segmentDistances`). */
 export function finalizeReplaceStopsPayload(
   stops: CreateStopInput[],
 ): CreateStopInput[] {
-  return syncCreateStopSegmentDistances(
-    resequenceStops(orderStopsForRouteLine(stops)),
-  );
+  return resequenceStops(orderStopsForRouteLine(stops));
 }
 
 /**

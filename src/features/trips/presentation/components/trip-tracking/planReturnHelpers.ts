@@ -18,11 +18,13 @@ import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { resolveStopTimeDisplay } from "../../helpers/stopTimeDisplay";
 import { tripHasMultiUnloadDeliveryGap } from "../../utils/tripCargoDeliveryAssignment";
 import { mapStopToReplaceStopInput } from "../trip-detail-patch/mapStopToCreateStopInput";
-import {
-  resequenceStops,
-  syncCreateStopSegmentDistances,
-} from "../trip-route/buildReplaceStopsPayload";
+import { resequenceStops } from "../trip-route/buildReplaceStopsPayload";
 import { toReplanPendingInput } from "../trip-route/buildReplanStopsPayload";
+import {
+  applySegmentDistances,
+  estimateSegments,
+  planSegmentDistances,
+} from "../trip-route/segmentDistances";
 import {
   getRouteStopCategory,
   sumRouteSegmentDistanceKm,
@@ -525,6 +527,28 @@ function buildProjectedOrderedInputs(params: {
   return resequenceStops(next);
 }
 
+/** Ruta guardada y ruta con el retorno, para resolver los km de cada tramo. */
+export function buildPlanReturnRoute(params: {
+  orderedStops: readonly TripStop[];
+  returnDestination: PlanReturnDestination;
+  timing: PlanReturnTiming;
+  hasPendingDeliveries: boolean;
+}): { previous: CreateStopInput[]; next: CreateStopInput[] } {
+  return {
+    previous: params.orderedStops.map((stop) => mapStopToReplaceStopInput(stop)),
+    next: buildProjectedOrderedInputs(params),
+  };
+}
+
+/** Vista previa: los tramos nuevos van estimados; los que no cambian, tal cual. */
+function estimatePlanReturnRoute(
+  params: Parameters<typeof buildPlanReturnRoute>[0],
+): CreateStopInput[] {
+  const { previous, next } = buildPlanReturnRoute(params);
+  const plan = planSegmentDistances(previous, next);
+  return applySegmentDistances(next, plan, estimateSegments(plan));
+}
+
 function resolveReturnInsertIndex(params: {
   orderedStops: readonly TripStop[];
   timing: PlanReturnTiming;
@@ -549,10 +573,10 @@ export function buildPlanReturnPendingStops(params: {
   returnDestination: PlanReturnDestination;
   timing: PlanReturnTiming;
   hasPendingDeliveries: boolean;
+  /** Ruta con los km ya resueltos; sin ella los tramos nuevos van estimados. */
+  projectedStops?: CreateStopInput[];
 }): ReplanPendingStopInput[] {
-  const projected = syncCreateStopSegmentDistances(
-    buildProjectedOrderedInputs(params),
-  );
+  const projected = params.projectedStops ?? estimatePlanReturnRoute(params);
   const returnIndex = resolveReturnInsertIndex({
     ...params,
     projectedLength: projected.length,
@@ -661,12 +685,11 @@ export function estimatePlanReturnImpact(params: {
   timing: PlanReturnTiming;
   hasPendingDeliveries: boolean;
   pendingDeliveries: readonly PendingDeliveryContext[];
+  projectedStops?: CreateStopInput[];
 }): PlanReturnImpact {
   const previousKm = sumRouteSegmentDistanceKm(params.orderedStops);
   const previousStopCount = params.orderedStops.length;
-  const projected = syncCreateStopSegmentDistances(
-    buildProjectedOrderedInputs(params),
-  );
+  const projected = params.projectedStops ?? estimatePlanReturnRoute(params);
   const nextStopCount = projected.length;
 
   let totalKm = 0;

@@ -13,6 +13,7 @@ import {
   type TripCargo,
   type TripStop,
 } from "@features/trips/domain";
+import { segmentPairKey, type MatrixSegmentInput } from "@shared/geolocation";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
 import { TooltipProvider } from "@shared/ui/tooltip";
 
@@ -23,6 +24,9 @@ import { TripDetailRouteTab } from "./TripDetailRouteTab";
 const copy = tripDetailCopy.route;
 
 const mocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  /** Lo que el panel ya consultó; sin esto guarda sin haber consultado. */
+  nextSubmitMeta: undefined as object | undefined,
   mutateAsync: vi.fn(),
   replaceMutateAsync: vi.fn(),
   replanMutateAsync: vi.fn(),
@@ -62,6 +66,18 @@ const mocks = vi.hoisted(() => ({
     isCartaPorteReady: true,
   } satisfies AddressSearchListItem,
 }));
+
+vi.mock(
+  "@shared/geolocation/application/segmentDistanceLookup",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@shared/geolocation/application/segmentDistanceLookup")
+      >();
+    mocks.lookup.mockImplementation(actual.lookupSegmentDistances);
+    return { ...actual, lookupSegmentDistances: mocks.lookup };
+  },
+);
 
 vi.mock("@shared/hooks", () => ({
   useToast: () => ({ toast: mocks.toast }),
@@ -220,7 +236,7 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
       exteriorNumber: string;
       latitude: number;
       longitude: number;
-    }) => Promise<void>;
+    }, meta?: object) => Promise<void>;
   }) => {
     const [fieldError, setFieldError] = useState<string | null>(null);
     const [draft, setDraft] = useState("");
@@ -343,7 +359,7 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
                         "",
                     }
                   : {}),
-              }),
+              }, mocks.nextSubmitMeta),
             )
               .then(() => {
                 // Espejo de StopFormSheet: cierra solo si onSubmit resolvió.
@@ -503,6 +519,7 @@ describe("TripDetailRouteTab", () => {
     mocks.nextPickerItems = [];
     mocks.nextLocationValues = [];
     mocks.nextEstimatedArrival = undefined;
+    mocks.nextSubmitMeta = undefined;
     mocks.stopSheetOnOpenChange = undefined;
     mocks.tripChangeHoldDialog = false;
     mocks.tripChangeBlocked = false;
@@ -2215,7 +2232,9 @@ describe("TripDetailRouteTab", () => {
       });
       await user.click(downButtons[0]!);
 
-      expect(mocks.replanMutateAsync).toHaveBeenCalledTimes(1);
+      await waitFor(() =>
+        expect(mocks.replanMutateAsync).toHaveBeenCalledTimes(1),
+      );
       expect(mocks.replaceMutateAsync).not.toHaveBeenCalled();
     });
 
@@ -3380,4 +3399,396 @@ describe("TripDetailRouteTab", () => {
       );
     });
   });
+});
+
+describe("TripDetailRouteTab: km de la ruta", () => {
+  const mapResult = (distanceKm: number, outcome = "map") => ({
+    distanceKm,
+    outcome,
+    provider: "mapbox",
+    source: outcome === "map" ? "mapbox_matrix" : "haversine_fallback",
+    confidence: outcome === "map" ? "high" : "low",
+    computedAt: "2027-01-12T18:00:00.000Z",
+  });
+  const answerWith = (...values: ReturnType<typeof mapResult>[]) =>
+    mocks.lookup.mockImplementation(async (segments: MatrixSegmentInput[]) =>
+      new Map(
+        segments.map((segment, index) => [
+          segmentPairKey(segment),
+          values[index]!,
+        ]),
+      ),
+    );
+  const point = (
+    id: string,
+    locationName: string,
+    latitude: number,
+    km: number | null,
+    distanceSource: string | null,
+  ) =>
+    tripStop({
+      id,
+      locationName,
+      latitude,
+      longitude: -100.5,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      distanceFromPreviousKm: km,
+      distanceSource,
+    } as Partial<TripStop>);
+  const route = (source = "mapbox_matrix") => [
+    { ...point("a", "Patio Norte", 20, null, null), sequenceOrder: 1, stopType: [StopType.ORIGIN] },
+    { ...point("b", "Bodega Centro", 20.5, 62.44, source), sequenceOrder: 2 },
+    { ...point("c", "Escala Dos", 21, 71.27, null as never), sequenceOrder: 3 },
+    {
+      ...point("d", "Planta Sur", 21.5, 80.31, source),
+      sequenceOrder: 4,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+    },
+  ];
+  const renderRoute = (stops: TripStop[]) =>
+    renderTab(
+      <TripDetailRouteTab
+        trip={trip}
+        tripStatus={TripStatus.DRAFT}
+        orderedStops={stops}
+        progress={0}
+        canEditStructural
+        canReplanPendingStops
+      />,
+    );
+  type Sent = { distanceFromPreviousKm?: number; distanceSource?: string }[];
+  const sent = () => mocks.mutateAsync.mock.calls[0]![0] as Sent;
+  const removeFirstScale = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(
+      screen.getAllByRole("button", { name: /Bodega Centro/ })[0]!,
+    );
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.removeWaypoint })[0]!,
+    );
+    await user.click(
+      screen.getByRole("button", { name: copy.action.confirmRemoveWaypoint }),
+    );
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.mutateAsync.mockResolvedValue({});
+    mocks.tripChangeHoldDialog = false;
+    mocks.tripChangeBlocked = false;
+    mocks.nextSubmitMeta = undefined;
+    mocks.nextPickerItems = [];
+    mocks.nextLocationValues = [];
+  });
+
+  it("quitar una escala consulta solo el tramo que se une y no toca los demás", async () => {
+    answerWith(mapResult(118.3));
+    const user = userEvent.setup();
+    renderRoute(route());
+    await removeFirstScale(user);
+
+    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(mocks.lookup).toHaveBeenCalledTimes(1);
+    expect(mocks.lookup.mock.calls[0]![0]).toHaveLength(1);
+    expect(sent().map((stop) => stop.distanceFromPreviousKm)).toEqual([
+      undefined,
+      118.3,
+      80.31,
+    ]);
+    expect(sent()[1]!.distanceSource).toBe("mapbox_matrix");
+  });
+
+  it("si el tramo unido quedó estimado, el aviso de guardado lo dice", async () => {
+    answerWith(mapResult(118.3, "no_response"));
+    const user = userEvent.setup();
+    renderRoute(route());
+    await removeFirstScale(user);
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: copy.toast.waypointRemoved,
+          description: copy.distance.estimated("118.3"),
+          variant: "warning",
+          duration: 10_000,
+        }),
+      ),
+    );
+  });
+
+  it("con distancias del mapa el aviso sigue siendo de éxito", async () => {
+    answerWith(mapResult(118.3));
+    const user = userEvent.setup();
+    renderRoute(route());
+    await removeFirstScale(user);
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith({
+        title: copy.toast.waypointRemoved,
+        description: undefined,
+        variant: "success",
+      }),
+    );
+  });
+
+  it("varios tramos estimados van en renglones", async () => {
+    answerWith(
+      mapResult(120, "no_response"),
+      mapResult(71),
+      mapResult(60, "no_response"),
+    );
+    const user = userEvent.setup();
+    renderRoute(route());
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.reorderDown })[0]!,
+    );
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: [
+            "No pudimos consultar el mapa.",
+            "Patio Norte → Escala Dos: 120.0 km, distancia estimada.",
+            "Bodega Centro → Planta Sur: 60.0 km, distancia estimada.",
+          ].join("\n"),
+          variant: "warning",
+        }),
+      ),
+    );
+  });
+
+  const FIRST =
+    "Patio Norte → Bodega Centro tenía 62.4 km a mano y cambió una de sus paradas.";
+  const SECOND =
+    "Bodega Centro → Escala Dos tenía 71.3 km a mano y cambió una de sus paradas.";
+  const NEW_SEGMENT = "Se guarda la ruta: Patio Norte → Escala Dos.";
+  it.each([
+    ["uno a mano, con mapa", [1], "map", [FIRST, NEW_SEGMENT, copy.distance.fromMap("118.3")]],
+    ["dos a mano, con mapa", [1, 2], "map", [FIRST, SECOND, NEW_SEGMENT, copy.distance.fromMap("118.3")]],
+    ["uno a mano, sin mapa", [2], "no_response", [SECOND, NEW_SEGMENT, copy.distance.estimated("118.3")]],
+    ["dos a mano, sin mapa", [1, 2], "no_response", [FIRST, SECOND, NEW_SEGMENT, copy.distance.estimated("118.3")]],
+  ] as const)(
+    "quitar una escala, %s: informa y guarda el km nuevo",
+    async (_, manualAt, outcome, lines) => {
+      answerWith(mapResult(118.3, outcome));
+      const user = userEvent.setup();
+      const stops = route();
+      for (const at of manualAt) {
+        stops[at] = { ...stops[at]!, distanceSource: "manual" } as TripStop;
+      }
+      renderRoute(stops);
+      await removeFirstScale(user);
+
+      const info = await screen.findByTestId("manual-distance-info");
+      expect([...info.querySelectorAll("p")].map((p) => p.textContent)).toEqual(
+        lines,
+      );
+      expect(info.querySelector("p")).not.toHaveClass("font-medium");
+      expect(info.querySelector("p:last-child")).toHaveClass("font-medium");
+      expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("alertdialog", { name: copy.section.distances }),
+      ).toHaveAccessibleDescription(lines.join(" "));
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
+
+      await user.click(
+        screen.getByRole("button", { name: copy.action.saveChanges }),
+      );
+      await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
+      expect(sent()[1]).toMatchObject({
+        distanceFromPreviousKm: 118.3,
+        distanceSource:
+          outcome === "map" ? "mapbox_matrix" : "haversine_fallback",
+      });
+    },
+  );
+
+  it("si falta ubicar una parada, el aviso dice los km a mano que se usan", async () => {
+    const user = userEvent.setup();
+    const stops = route();
+    stops[0] = { ...stops[0]!, latitude: null, longitude: null };
+    stops[2] = { ...stops[2]!, distanceSource: "manual" } as TripStop;
+    renderRoute(stops);
+    await removeFirstScale(user);
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description:
+            "Para calcular la distancia, ubica Patio Norte en el mapa.\nSe usarán los 71.3 km anteriores.",
+          variant: "warning",
+          duration: 10_000,
+        }),
+      ),
+    );
+    expect(mocks.lookup).not.toHaveBeenCalled();
+  });
+
+  it("cancelar mientras consulta no guarda aunque llegue la respuesta", async () => {
+    let release!: () => void;
+    mocks.lookup.mockImplementation(
+      (segments: MatrixSegmentInput[]) =>
+        new Promise((resolve) => {
+          release = () =>
+            resolve(new Map([[segmentPairKey(segments[0]!), mapResult(118.3)]]));
+        }),
+    );
+    const user = userEvent.setup();
+    renderRoute(route());
+    await removeFirstScale(user);
+    expect(
+      screen.getByRole("button", { name: copy.distance.calculating }),
+    ).toBeDisabled();
+
+    await user.click(
+      screen.getByRole("button", { name: copy.action.keepWaypoint }),
+    );
+    await act(async () => release());
+    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("reordenar con km a mano pregunta, con el foco en la elegida, y respeta «Conservar»", async () => {
+    answerWith(mapResult(120), mapResult(71), mapResult(60));
+    const user = userEvent.setup();
+    const stops = route();
+    stops[2] = { ...stops[2]!, distanceSource: "manual" } as TripStop;
+    renderRoute(stops);
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.reorderDown })[0]!,
+    );
+    const chosen = await screen.findByRole("radio", {
+      name: "Usar 120.0 km, según el mapa",
+    });
+    expect(chosen).toBeChecked();
+    await waitFor(() => expect(chosen).toHaveFocus());
+
+    await user.click(
+      screen.getByRole("radio", { name: "Conservar 71.3 km a mano" }),
+    );
+    expect(mocks.replanMutateAsync).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: copy.action.saveChanges }),
+    );
+    await waitFor(() =>
+      expect(mocks.replanMutateAsync).toHaveBeenCalledTimes(1),
+    );
+    const pending = mocks.replanMutateAsync.mock.calls[0]![0] as Sent;
+    expect(pending[1]).toMatchObject({
+      distanceFromPreviousKm: 71.27,
+      distanceSource: "manual",
+    });
+  });
+
+  it("cancelar esa pregunta no guarda", async () => {
+    answerWith(mapResult(118.3));
+    const user = userEvent.setup();
+    const stops = route();
+    stops[2] = { ...stops[2]!, distanceSource: "manual" } as TripStop;
+    renderRoute(stops);
+    await removeFirstScale(user);
+    await screen.findByTestId("manual-distance-info");
+    await user.click(screen.getByRole("button", { name: copy.action.cancel }));
+    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("reordenar consulta solo las parejas nuevas", async () => {
+    answerWith(mapResult(120), mapResult(71), mapResult(60));
+    const user = userEvent.setup();
+    renderRoute(route());
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.reorderDown })[0]!,
+    );
+    await waitFor(() =>
+      expect(mocks.replanMutateAsync).toHaveBeenCalledTimes(1),
+    );
+    expect(mocks.lookup).toHaveBeenCalledTimes(1);
+    expect(mocks.lookup.mock.calls[0]![0]).toHaveLength(3);
+  });
+
+  it("«Calcular distancias» consulta solo lo que falta", async () => {
+    answerWith(mapResult(70.5));
+    const user = userEvent.setup();
+    const stops = route("haversine_fallback");
+    stops[2] = { ...stops[2]!, distanceFromPreviousKm: null };
+    renderRoute(stops);
+    await user.click(
+      screen.getByRole("button", { name: copy.action.calculateDistances }),
+    );
+    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(mocks.lookup.mock.calls[0]![0]).toHaveLength(1);
+    expect(sent().map((stop) => stop.distanceFromPreviousKm)).toEqual([
+      undefined,
+      62.44,
+      70.5,
+      80.31,
+    ]);
+  });
+
+  it("guarda lo que el panel ya consultó, sin volver a calcular", async () => {
+    answerWith(mapResult(999));
+    const user = userEvent.setup();
+    const stops = [route()[0]!, { ...route()[3]!, sequenceOrder: 2 }];
+    renderRoute(stops);
+    mocks.nextLocationValues = [
+      { locationName: "Planta Nueva", latitude: 22, longitude: -101 } as never,
+    ];
+    mocks.nextSubmitMeta = {
+      distances: {
+        results: new Map([
+          [
+            segmentPairKey({
+              origin: { latitude: 20, longitude: -100.5 },
+              destination: { latitude: 22, longitude: -101 },
+            }),
+            mapResult(142.6),
+          ],
+        ]),
+        kept: new Set(),
+      },
+    };
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.editStop }).at(-1)!,
+    );
+    await user.click(screen.getByRole("button", { name: "submit-stop" }));
+
+    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(sent()[1]).toMatchObject({
+      distanceFromPreviousKm: 142.6,
+      distanceSource: "mapbox_matrix",
+    });
+    expect(mocks.lookup).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [true, copy.distance.estimated("150.2")],
+    [false, undefined],
+  ])(
+    "si guardó sin ver el resultado (%s), el aviso dice que quedó estimado",
+    async (unseen, description) => {
+      const user = userEvent.setup();
+      renderRoute([route()[0]!, { ...route()[3]!, sequenceOrder: 2 }]);
+      mocks.nextLocationValues = [
+        { locationName: "Planta Nueva", latitude: 22, longitude: -101 } as never,
+      ];
+      const key = segmentPairKey({
+        origin: { latitude: 20, longitude: -100.5 },
+        destination: { latitude: 22, longitude: -101 },
+      });
+      mocks.nextSubmitMeta = {
+        distances: {
+          results: new Map([[key, mapResult(150.2, "no_response")]]),
+          kept: new Set(),
+          unseen,
+        },
+      };
+      await user.click(
+        screen.getAllByRole("button", { name: copy.action.editStop }).at(-1)!,
+      );
+      await user.click(screen.getByRole("button", { name: "submit-stop" }));
+      await waitFor(() =>
+        expect(mocks.toast).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: copy.toast.stopsSaved,
+            description,
+            variant: unseen ? "warning" : "success",
+          }),
+        ),
+      );
+    },
+  );
 });

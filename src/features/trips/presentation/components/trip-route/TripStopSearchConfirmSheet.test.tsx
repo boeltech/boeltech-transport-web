@@ -3,8 +3,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 
-import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
-
 import { tripDetailCopy } from "../../copy";
 import { TripStopSearchConfirmSheet } from "./TripStopSearchConfirmSheet";
 
@@ -150,8 +148,6 @@ describe("TripStopSearchConfirmSheet F9c", () => {
         heading={copy.panel.chooseDestination}
         contextLine={copy.panel.contextLine("TR-001", 2, 2, copy.panel.roleDestination)}
         consequenceFromLabel="CEDIS Norte"
-        consequenceNeighborLatitude={25.7}
-        consequenceNeighborLongitude={-100.3}
         initialData={{
           stopCategory: "destination",
           stopType: ["destination", "delivery"],
@@ -434,20 +430,8 @@ describe("TripStopSearchConfirmSheet F9d", () => {
 });
 
 describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
-  const vortice = { lat: 19.43, lng: -99.13 };
-
-  it("edit origen + pick: bloque muestra draft → vecino; km ≠ total stale", async () => {
+  it("edit origen + pick: bloque muestra draft → vecino", async () => {
     const user = userEvent.setup();
-    const staleTotalKm = 222;
-    const expectedKm = estimateRoadDistanceKm(
-      PICK_TECNOLOGICO.latitude,
-      PICK_TECNOLOGICO.longitude,
-      vortice.lat,
-      vortice.lng,
-    );
-    expect(expectedKm).not.toBeNull();
-    expect(Math.round(expectedKm!)).not.toBe(staleTotalKm);
-
     render(
       <TripStopSearchConfirmSheet
         open
@@ -458,8 +442,6 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
         mode="edit"
         heading="Editar parada 1"
         consequenceToLabel="Vórtice"
-        consequenceNeighborLatitude={vortice.lat}
-        consequenceNeighborLongitude={vortice.lng}
         initialData={{
           stopCategory: "origin",
           stopType: ["origin", "pickup"],
@@ -472,7 +454,6 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
 
     const before = screen.getByTestId("trip-stop-confirm-consequences");
     expect(before).toHaveTextContent("Amazon México → Vórtice");
-    expect(before).not.toHaveTextContent(String(staleTotalKm));
 
     await user.click(
       screen.getByRole("button", { name: copy.action.changeLocation }),
@@ -482,15 +463,9 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
     const after = screen.getByTestId("trip-stop-confirm-consequences");
     expect(after).toHaveTextContent("Tecnológico Santa Fe → Vórtice");
     expect(after).not.toHaveTextContent("Amazon México");
-    expect(after).not.toHaveTextContent(String(staleTotalKm));
-    expect(after).toHaveTextContent(
-      copy.panel.consequenceDistance(
-        expectedKm!.toLocaleString("es-MX", { maximumFractionDigits: 0 }),
-      ),
-    );
   });
 
-  it("sin coords de vecino: pending sin cifra stale (D-EP-4)", () => {
+  it("sin `planDistances` no habla de la distancia", () => {
     render(
       <TripStopSearchConfirmSheet
         open
@@ -511,9 +486,7 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
 
     const box = screen.getByTestId("trip-stop-confirm-consequences");
     expect(box).toHaveTextContent("Tecnológico Santa Fe → Vórtice");
-    expect(box).toHaveTextContent(copy.panel.consequenceDistancePending);
-    expect(box).not.toHaveTextContent("222");
-    expect(box.textContent).not.toMatch(/\d+\s*km/);
+    expect(box.textContent).not.toMatch(/distancia|km/i);
   });
 
   it("create Cambiar destino (F9f): pick actualiza …→ draft", async () => {
@@ -527,8 +500,6 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
         category="destination"
         mode="create"
         consequenceFromLabel="Amazon México"
-        consequenceNeighborLatitude={19.4}
-        consequenceNeighborLongitude={-99.2}
       />,
     );
 
@@ -551,8 +522,6 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
         mode="edit"
         heading="Editar parada 2"
         consequenceFromLabel="CEDIS Norte"
-        consequenceNeighborLatitude={25.7}
-        consequenceNeighborLongitude={-100.3}
         initialData={{
           stopCategory: "destination",
           stopType: ["destination", "delivery"],
@@ -596,8 +565,6 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
         mode="edit"
         heading="Editar parada 1"
         consequenceToLabel="Vórtice"
-        consequenceNeighborLatitude={19.43}
-        consequenceNeighborLongitude={-99.13}
         initialData={{
           stopCategory: "origin",
           stopType: ["origin", "pickup"],

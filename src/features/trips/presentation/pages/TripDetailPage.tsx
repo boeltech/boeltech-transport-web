@@ -2191,6 +2191,7 @@ export function TripDetailPage() {
                 }}
                 onEditingChange={setRouteEditing}
                 isDriverPortal={isDriverPortal}
+                isClientPortal={isClientPortal}
               />
             ),
           },

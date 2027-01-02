@@ -16,6 +16,7 @@ import { tripDetailCopy } from "../../copy";
 import { trackingCopy } from "../../copy/tripDetail/trackingCopy";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import {
+  formatRouteKm,
   getStopOperationalVisitLabel,
   getStopOperationalVisitState,
   getStopTimeDisplayRows,
@@ -565,15 +566,13 @@ function TripRouteTimelineStop({
         <div className="ml-11 flex items-center gap-2 py-1 text-xs text-muted-foreground">
           <span className="font-mono tabular-nums">
             {legKm != null
-              ? copy.format.distanceKm(
-                  legKm.toLocaleString("es-MX", { maximumFractionDigits: 1 }),
-                )
+              ? copy.format.distanceKm(formatRouteKm(legKm))
               : "—"}
           </span>
           <span aria-hidden>·</span>
           <a
             href="#trip-route-map"
-            className="hover:text-foreground hover:underline"
+            className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:min-h-0"
           >
             {copy.label.mapLink}
           </a>

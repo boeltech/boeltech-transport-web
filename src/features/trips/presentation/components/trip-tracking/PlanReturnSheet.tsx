@@ -41,11 +41,13 @@ import { formatDateTime, formatTime } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useToast } from "@shared/hooks";
 
-import { trackingCopy } from "../../copy";
+import { trackingCopy, tripDetailCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { stopFormDataToCreateInput } from "../trip-route/buildReplaceStopsPayload";
 import { TripStopSearchConfirmSheet } from "../trip-route/TripStopSearchConfirmSheet";
+import { savedToastTone } from "../trip-route/segmentDistanceMessages";
+import { useRouteDistances } from "../trip-route/useRouteDistances";
 import { TripChangeControlBanner } from "../trip-change";
 import {
   FiscalCorrectionReasonField,
@@ -54,6 +56,7 @@ import {
 import type { StopFormData } from "../../pages/create/components/stopDialogAddressMapper";
 import {
   buildPlanReturnPendingStops,
+  buildPlanReturnRoute,
   destinationFromCreateInput,
   destinationFromPickupStop,
   estimatePlanReturnImpact,
@@ -217,8 +220,12 @@ function PlanReturnSheetBody({
       : `F-${trip.invoicing.invoiceFolio}`
     : null;
 
+  const routeDistances = useRouteDistances();
   const isPending =
-    replan.isPending || patchRate.isPending || registerEvent.isPending;
+    replan.isPending ||
+    patchRate.isPending ||
+    registerEvent.isPending ||
+    routeDistances.isCalculating;
 
   useEffect(() => {
     if (isPending) return;
@@ -279,9 +286,24 @@ function PlanReturnSheetBody({
         ? planCopy.bitacoraWhenBefore
         : planCopy.bitacoraWhenAtEnd;
     const actorName = user?.getFullName()?.trim() || "tú";
+    const returnRoute = {
+      orderedStops,
+      returnDestination: destination,
+      timing: uiTiming,
+      hasPendingDeliveries,
+    };
+    const resolved = await routeDistances.resolveDistances(
+      buildPlanReturnRoute(returnRoute),
+    );
+    if (!resolved) return;
+    const savedImpact = estimatePlanReturnImpact({
+      ...returnRoute,
+      pendingDeliveries,
+      projectedStops: resolved.stops,
+    });
     const deltaKm =
-      impact?.deltaKm != null && Number.isFinite(impact.deltaKm)
-        ? Math.max(0, impact.deltaKm)
+      savedImpact.deltaKm != null && Number.isFinite(savedImpact.deltaKm)
+        ? Math.max(0, savedImpact.deltaKm)
         : null;
     const deltaLabel =
       deltaKm != null && deltaKm > 0 ? String(deltaKm) : "0";
@@ -298,10 +320,8 @@ function PlanReturnSheetBody({
 
     try {
       const pending = buildPlanReturnPendingStops({
-        orderedStops,
-        returnDestination: destination,
-        timing: uiTiming,
-        hasPendingDeliveries,
+        ...returnRoute,
+        projectedStops: resolved.stops,
       });
       const updatedTrip = await replan.mutateAsync(
         changeMeta ? { pendingStops: pending, meta: changeMeta } : pending,
@@ -369,13 +389,24 @@ function PlanReturnSheetBody({
       if (bitacoraOk) {
         toast({
           title: planCopy.toastSaved,
-          description: `${planCopy.bitacora(destination.locationName, whenLabel)} · ${planCopy.bitacoraMeta(deltaLabel, actorName)}`,
-          variant: "success",
+          description: [
+            `${planCopy.bitacora(destination.locationName, whenLabel)} · ${planCopy.bitacoraMeta(deltaLabel, actorName)}`,
+            resolved.note,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          ...savedToastTone(resolved.note),
         });
       } else {
         toast({
           title: planCopy.toastBitacoraPending,
-          description: planCopy.toastBitacoraPendingDescription,
+          description: [
+            planCopy.toastBitacoraPendingDescription,
+            resolved.note,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          ...savedToastTone(resolved.note),
           variant: "warning",
         });
       }
@@ -783,7 +814,7 @@ function PlanReturnSheetBody({
       </div>
 
       <SheetFooter className={TRACKING_SHEET_FOOTER_CLASS}>
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <Button
             type="button"
             variant="ghost"
@@ -795,18 +826,21 @@ function PlanReturnSheetBody({
           >
             {copy.footerEditRoute}
           </Button>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row">
             <Button
               type="button"
               variant="outline"
-              disabled={isPending}
+              disabled={isPending && !routeDistances.isCalculating}
               onClick={() => onOpenChange(false)}
             >
               {copy.footerCancel}
             </Button>
             <Button
               type="button"
-              className={TRACKING_SHEET_PRIMARY_BUTTON_CLASS}
+              className={cn(
+                TRACKING_SHEET_PRIMARY_BUTTON_CLASS,
+                routeDistances.isCalculating && "disabled:opacity-100",
+              )}
               disabled={isPending || !destination}
               onClick={() => void handleSave()}
               data-tracking-section="plan-return-save"
@@ -816,11 +850,20 @@ function PlanReturnSheetBody({
               ) : (
                 <RotateCcw className="mr-2 h-4 w-4" />
               )}
-              {copy.footerSave}
+              {routeDistances.isCalculating
+                ? tripDetailCopy.route.distance.calculating
+                : copy.footerSave}
             </Button>
           </div>
         </div>
       </SheetFooter>
+
+      <p role="status" className="sr-only">
+        {routeDistances.isCalculating
+          ? tripDetailCopy.route.distance.calculating
+          : null}
+      </p>
+      {routeDistances.dialog}
 
       <TripStopSearchConfirmSheet
         open={locationPickerOpen}

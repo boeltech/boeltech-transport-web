@@ -5,7 +5,6 @@ import type {
 } from "@features/trips/domain";
 
 import { mapStopToReplaceStopInput } from "../trip-detail-patch/mapStopToCreateStopInput";
-import { syncCreateStopSegmentDistances } from "./buildReplaceStopsPayload";
 import { isTripStopImmutableMidTrip } from "./isStopImmutableMidTrip";
 import { getRouteStopCategory } from "./tripRouteDetailHelpers";
 
@@ -25,23 +24,6 @@ export function mapStopToReplanPendingInput(
   stop: TripStop,
 ): ReplanPendingStopInput {
   return toReplanPendingInput(mapStopToReplaceStopInput(stop), stop.id);
-}
-
-/**
- * Sincroniza `distanceFromPreviousKm` sobre el orden completo (incluye
- * inmutables como vecinos) y emite solo pending con `id`.
- * Misma regla Haversine×1,30 / manual que `syncCreateStopSegmentDistances`.
- */
-export function toSyncedReplanPendingStops(
-  orderedAfterMutation: readonly TripStop[],
-): ReplanPendingStopInput[] {
-  const synced = syncCreateStopSegmentDistances(
-    orderedAfterMutation.map((stop) => mapStopToReplaceStopInput(stop)),
-  );
-
-  return orderedAfterMutation
-    .map((stop, index) => toReplanPendingInput(synced[index]!, stop.id))
-    .filter((_, index) => !isTripStopImmutableMidTrip(orderedAfterMutation[index]!));
 }
 
 /**
@@ -182,21 +164,25 @@ function waypointMatchesReplanInput(
   );
 }
 
-/** Payload replan tras eliminar una escala pending. */
+/**
+ * Ruta completa tras eliminar una escala pending. Incluye las paradas inmutables
+ * como vecinas; `toReplanPendingStops` las omite al enviar.
+ */
 export function buildReplanAfterRemoveWaypoint(
   orderedStops: readonly TripStop[],
   stopId: string,
-): ReplanPendingStopInput[] {
-  const remaining = orderedStops.filter((stop) => stop.id !== stopId);
-  return toSyncedReplanPendingStops(remaining);
+): CreateStopInput[] {
+  return orderedStops
+    .filter((stop) => stop.id !== stopId)
+    .map((stop) => mapStopToReplaceStopInput(stop));
 }
 
-/** Payload replan tras reorder ↑↓ de una escala pending. */
+/** Ruta completa tras reorder ↑↓ de una escala pending. */
 export function buildReplanAfterReorderWaypoint(
   orderedStops: readonly TripStop[],
   stopId: string,
   direction: "up" | "down",
-): ReplanPendingStopInput[] | null {
+): CreateStopInput[] | null {
   const waypoints = orderedStops.filter(
     (stop) =>
       getRouteStopCategory(stop) === "waypoint" &&
@@ -217,10 +203,9 @@ export function buildReplanAfterReorderWaypoint(
   nextIds[ia] = b;
   nextIds[ib] = a;
   const byId = new Map(orderedStops.map((stop) => [stop.id, stop]));
-  const reordered = nextIds
+  return nextIds
     .map((id) => byId.get(id))
-    .filter((stop): stop is TripStop => stop != null);
-
-  return toSyncedReplanPendingStops(reordered);
+    .filter((stop): stop is TripStop => stop != null)
+    .map((stop) => mapStopToReplaceStopInput(stop));
 }
 

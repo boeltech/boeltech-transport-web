@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 
 import { tripDetailCopy } from "../../copy";
+import { formatRouteKm } from "./tripRouteDetailHelpers";
 
 const copy = tripDetailCopy.route;
 
@@ -14,19 +15,12 @@ export type TripRouteDistanceSegment = {
 export type TripRouteDistancesCardProps = {
   segments: readonly TripRouteDistanceSegment[];
   totalKm: number | null;
-  /** Conductor: sin la nota de facturación. */
-  isDriverPortal?: boolean;
+  /** Cliente y conductor: sin la nota de facturación. */
+  isPortalView?: boolean;
 };
 
-function formatKm(km: number): string {
-  return km.toLocaleString("es-MX", {
-    maximumFractionDigits: 1,
-    minimumFractionDigits: 0,
-  });
-}
-
 function segmentKmLabel(km: number | null): string {
-  return km != null ? copy.format.distanceKm(formatKm(km)) : "—";
+  return km != null ? copy.format.distanceKm(formatRouteKm(km)) : "—";
 }
 
 function segmentAccessibleName(
@@ -40,7 +34,7 @@ function segmentAccessibleName(
 export function TripRouteDistancesCard({
   segments,
   totalKm,
-  isDriverPortal = false,
+  isPortalView = false,
 }: TripRouteDistancesCardProps) {
   return (
     <Card>
@@ -88,15 +82,15 @@ export function TripRouteDistancesCard({
               <dt>{copy.label.totalPlanned}</dt>
               <dd className="font-mono tabular-nums">
                 {totalKm != null
-                  ? copy.format.distanceKm(formatKm(totalKm))
+                  ? copy.format.distanceKm(formatRouteKm(totalKm))
                   : "—"}
               </dd>
             </div>
           </dl>
         )}
         <p className="text-xs text-muted-foreground">
-          {isDriverPortal
-            ? copy.hint.distancesDriver
+          {isPortalView
+            ? copy.hint.distancesPortal
             : copy.hint.distancesBilling}
         </p>
       </CardContent>

@@ -94,6 +94,13 @@ export interface MatrixSegmentInput {
   readonly profile?: TransportProfile;
 }
 
+/** De dónde salió la distancia de un tramo; solo `map` viene del mapa. */
+export type SegmentDistanceOutcome =
+  | "map"
+  | "no_response"
+  | "no_route"
+  | "not_configured";
+
 export interface SegmentDistanceResult {
   readonly distanceKm: number;
   readonly durationSeconds?: number | null;
@@ -101,6 +108,7 @@ export interface SegmentDistanceResult {
   readonly source: DistanceSource;
   readonly confidence: DistanceConfidence;
   readonly computedAt: IsoTimestamp;
+  readonly outcome?: SegmentDistanceOutcome;
 }
 
 export type MatrixOutcome =
